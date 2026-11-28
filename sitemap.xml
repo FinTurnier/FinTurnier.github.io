@@ -2,7 +2,23 @@
 <urlset xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.sitemaps.org/schemas/sitemap/0.9 http://www.sitemaps.org/schemas/sitemap/0.9/sitemap.xsd" xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 <url>
 <loc>https://finturnier.github.io/lessons/automating-a-report-is-half-the-win/</loc>
-<lastmod>2026-10-15T00:00:00+00:00</lastmod>
+<lastmod>2017-06-09T00:00:00+00:00</lastmod>
+</url>
+<url>
+<loc>https://finturnier.github.io/lessons/expected-value-is-a-decision-tool/</loc>
+<lastmod>2022-10-16T00:00:00+00:00</lastmod>
+</url>
+<url>
+<loc>https://finturnier.github.io/lessons/markov-chains/</loc>
+<lastmod>2022-10-25T00:00:00+00:00</lastmod>
+</url>
+<url>
+<loc>https://finturnier.github.io/lessons/simulating-from-any-distribution/</loc>
+<lastmod>2022-11-06T00:00:00+00:00</lastmod>
+</url>
+<url>
+<loc>https://finturnier.github.io/lessons/reading-significance-in-network-models/</loc>
+<lastmod>2022-11-15T00:00:00+00:00</lastmod>
 </url>
 <url>
 <loc>https://finturnier.github.io/notes/publish-like-nobody-is-watching/</loc>
@@ -14,6 +30,9 @@
 </url>
 <url>
 <loc>https://finturnier.github.io/projects/flight-planning-system/</loc>
+</url>
+<url>
+<loc>https://finturnier.github.io/projects/grocery-chain-food-budget-evaluator/</loc>
 </url>
 <url>
 <loc>https://finturnier.github.io/projects/repair-dashboard/</loc>

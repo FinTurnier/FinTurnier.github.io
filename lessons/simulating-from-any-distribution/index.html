@@ -1,0 +1,775 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Simulating from Any Distribution · Finly Turnier</title>
+  <meta name="description" content="Portfolio of Finly Turnier: software engineer with a mechanical and aerospace engineering foundation. Projects, notes, lessons, and a career timeline from en...">
+  <link rel="stylesheet" href="/assets/css/style.css">
+  <link rel="alternate" type="application/rss+xml" title="Finly Turnier" href="/feed.xml">
+  <!-- Begin Jekyll SEO tag v2.8.0 -->
+<title>Simulating from Any Distribution | Finly Turnier</title>
+<meta name="generator" content="Jekyll v3.10.0" />
+<meta property="og:title" content="Simulating from Any Distribution" />
+<meta name="author" content="Finly Turnier" />
+<meta property="og:locale" content="en_US" />
+<meta name="description" content="Objective and purpose" />
+<meta property="og:description" content="Objective and purpose" />
+<link rel="canonical" href="https://finturnier.github.io/lessons/simulating-from-any-distribution/" />
+<meta property="og:url" content="https://finturnier.github.io/lessons/simulating-from-any-distribution/" />
+<meta property="og:site_name" content="Finly Turnier" />
+<meta property="og:type" content="article" />
+<meta property="article:published_time" content="2022-11-06T00:00:00+00:00" />
+<meta name="twitter:card" content="summary" />
+<meta property="twitter:title" content="Simulating from Any Distribution" />
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"BlogPosting","author":{"@type":"Person","name":"Finly Turnier"},"dateModified":"2022-11-06T00:00:00+00:00","datePublished":"2022-11-06T00:00:00+00:00","description":"Objective and purpose","headline":"Simulating from Any Distribution","mainEntityOfPage":{"@type":"WebPage","@id":"https://finturnier.github.io/lessons/simulating-from-any-distribution/"},"url":"https://finturnier.github.io/lessons/simulating-from-any-distribution/"}</script>
+<!-- End Jekyll SEO tag -->
+
+  
+  <script>
+    window.MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']],
+        displayMath: [['$$', '$$'], ['\\[', '\\]']],
+        processEscapes: true
+      },
+      options: {
+        skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code']
+      }
+    };
+  </script>
+  <script id="MathJax-script" async
+          src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js"></script>
+  
+  
+  <script data-goatcounter="https://kemet101.goatcounter.com/count"
+          async src="https://gc.zgo.at/count.js"></script>
+  
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+  <div class="container header-inner">
+    <a class="brand" href="/">
+      <span class="brand-mark" aria-hidden="true">FT</span>
+      <span class="brand-name">Finly Turnier</span>
+    </a>
+    <nav class="site-nav" aria-label="Primary">
+      <a href="/projects/">Projects</a>
+      <a href="/timeline/">Timeline</a>
+      <a href="/notes/">Notes</a>
+      <a href="/lessons/">Lessons</a>
+      <a href="/about/">About</a>
+    </nav>
+  </div>
+</header>
+
+  <main id="main" class="container">
+    <article class="page note">
+  <header class="page-header">
+    <p class="eyebrow">Lessons
+       · <time datetime="2022-11-06T00:00:00+00:00">Nov 6, 2022</time>
+    </p>
+    <h1>Simulating from Any Distribution</h1>
+    <p class="lede">Inverse-CDF and rejection sampling turn uniform random numbers into draws from almost any target distribution. This page covers both methods with worked R examples, diagnostic plots, and a careful look at Monte Carlo error.</p>
+    
+    <ul class="tag-list" aria-label="Tags">
+      <li class="tag">data</li><li class="tag">concept</li><li class="tag">statistical-methods-for-computer-science</li>
+    </ul>
+    
+  </header>
+  <h2 id="objective-and-purpose">Objective and purpose</h2>
+
+<p>This page is part of my ongoing study of statistical simulation. I started
+from one core idea: every simulation method begins with uniform random
+numbers. From there, I re-derived each method from first principles and
+checked the results against Ross’s <em>Simulation</em>. This is the version I would
+keep for reference.</p>
+
+<p>The objective is to start with a probability distribution and produce random
+values whose behavior matches it. That gives me a way to estimate probabilities,
+expectations, and the sampling variation of a statistical procedure when a
+hand calculation is difficult. I also want to know when a sampler is wrong and
+how much uncertainty remains in the answer.</p>
+
+<p>Two methods do most of the work here:</p>
+
+<ul>
+  <li>Inverse transformation uses the target’s CDF to convert a uniform draw
+directly into a draw from the target.</li>
+  <li>Acceptance-rejection sampling uses an easier proposal distribution, then
+rejects some candidates so that the retained values have the target density.</li>
+</ul>
+
+<p>The title is an aspiration, not a promise that one short function can sample
+every distribution. Inversion needs a usable inverse CDF. Rejection needs a
+proposal with a finite, provable envelope. Those conditions matter more than
+the loop syntax.</p>
+
+<p>The <a href="/assets/code/simulating-from-any-distribution.R">R script used for this page</a>
+reproduces all five figures and the numerical results below. It uses base R,
+not the helper package from my course environment.</p>
+
+<h2 id="start-with-a-density-and-its-support">Start with a density and its support</h2>
+
+<p>A continuous density $f$ must be non-negative and integrate to 1 over its
+support $S$:</p>
+
+\[f(x) \ge 0 \quad \text{for } x \in S,
+\qquad
+\int_S f(x)\,dx = 1.\]
+
+<p>The support is part of the definition. A polynomial can look harmless while
+returning negative values outside its intended interval, and a transformation
+can move samples somewhere the density does not allow. My original assignment
+made that second mistake by applying a random sign to a variable defined only
+on $(0,1)$.</p>
+
+<p>In R, <code class="language-plaintext highlighter-rouge">integrate</code> can check the total area numerically, and a grid can reveal
+negative values or an envelope that is too small. Neither is an analytical
+proof. A grid can miss a narrow spike, and numerical integration can struggle
+near a singularity. Use those checks to catch mistakes, not to replace the
+mathematics.</p>
+
+<p>For the main example below,</p>
+
+\[f(x) = 30(x^2-2x^3+x^4) = 30x^2(1-x)^2,
+\qquad 0 &lt; x &lt; 1.\]
+
+<p>It is non-negative on that interval and its integral is 1. The factorization
+also tells us exactly which distribution this is, which will give us free
+checks on the simulated mean and variance.</p>
+
+<h2 id="inverse-transformation">Inverse transformation</h2>
+
+<p>Suppose $U \sim \operatorname{Uniform}(0,1)$, and let $F$ be a continuous CDF.
+Define</p>
+
+\[Y = F^{-1}(U).\]
+
+<p>The proof that $Y$ has CDF $F$ is one line:</p>
+
+\[P(Y \le a)
+= P(F^{-1}(U) \le a)
+= P(U \le F(a))
+= F(a).\]
+
+<p>The CDF maps values onto cumulative probability. Its inverse does the reverse,
+so a uniform probability level lands at the corresponding quantile of the
+target distribution.</p>
+
+<p>The recipe is:</p>
+
+<ol>
+  <li>Integrate the density to obtain $F$.</li>
+  <li>Set $u = F(x)$ and solve for $x$.</li>
+  <li>Evaluate that inverse at independent uniform draws.</li>
+</ol>
+
+<p>For an Exp($\lambda$) variable, $F(x) = 1-e^{-\lambda x}$ for $x \ge 0$, so</p>
+
+\[F^{-1}(u) = -\frac{\log(1-u)}{\lambda}.\]
+
+<p>Because $1-U$ is also uniform on $(0,1)$, $-\log(U)/\lambda$ is an equivalent
+generator. This is how the exponential proposal is sampled in the normal
+example below.</p>
+
+<p>For a second example, take $g(x)=2x$ on $(0,1)$. Its CDF and inverse are</p>
+
+\[G(x) = \int_0^x 2t\,dt = x^2,
+\qquad
+G^{-1}(u) = \sqrt{u}.\]
+
+<figure>
+  <img src="/assets/images/simulation/inverse-cdf-transformation.png" width="1200" height="800" loading="lazy" alt="The CDF G of x equals x squared. Uniform levels 0.2, 0.5, and 0.8 travel horizontally to the curve and vertically down to their square roots, producing candidates from the density g of x equals 2x." />
+  <figcaption>Uniform probability levels become quantiles of $g$. Larger $x$
+  values have wider spacing on the horizontal axis because $g(x)=2x$ puts more
+  probability there.</figcaption>
+</figure>
+
+<p>The R version is only one line:</p>
+
+<div class="language-r highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="n">rg2</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="k">function</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="nf">sqrt</span><span class="p">(</span><span class="n">runif</span><span class="p">(</span><span class="n">n</span><span class="p">))</span><span class="w">
+</span></code></pre></div></div>
+
+<p>The same idea works for a discrete random variable. Partition $(0,1)$ into
+intervals whose lengths are the probabilities $p_j$, and return $x_j$ when $U$
+lands in interval $j$. In practice, use R’s tested <code class="language-plaintext highlighter-rouge">runif</code> generator rather
+than writing a new pseudo-random number generator. A seed such as
+<code class="language-plaintext highlighter-rouge">set.seed(631)</code> makes an experiment reproducible; it does not make the output
+less random as a model for one simulation run.</p>
+
+<h2 id="acceptance-rejection-sampling">Acceptance-rejection sampling</h2>
+
+<p>Sometimes the target density $f$ is easy to evaluate but its CDF is difficult
+to invert. Choose a proposal density $g$ that I can sample, perhaps by inverse
+transformation. I need two conditions:</p>
+
+\[g(x) &gt; 0 \quad \text{wherever } f(x) &gt; 0,
+\qquad
+c \ge \sup_x \frac{f(x)}{g(x)} \quad \text{for some finite } c.\]
+
+<p>The second condition gives the envelope</p>
+
+\[c\,g(x) \ge f(x) \quad \text{for every } x.\]
+
+<p>The algorithm is then:</p>
+
+<ol>
+  <li>Draw a candidate $Y$ from $g$, not from some unrelated distribution.</li>
+  <li>Independently draw $U \sim \operatorname{Uniform}(0,1)$.</li>
+  <li>
+    <p>Accept $X=Y$ if</p>
+
+\[U \le \frac{f(Y)}{c\,g(Y)}.\]
+  </li>
+  <li>Otherwise discard the candidate and repeat until enough values have been
+accepted.</li>
+</ol>
+
+<p>Why does this return the target? For a candidate near $y$, the joint density
+of proposing that value and accepting it is</p>
+
+\[g(y)\,\frac{f(y)}{c\,g(y)} = \frac{f(y)}{c}.\]
+
+<p>The normalizing constant $g$ cancels. Integrating this expression gives the
+acceptance probability:</p>
+
+\[P(\text{accept}) = \int \frac{f(y)}{c}\,dy = \frac{1}{c}.\]
+
+<p>Dividing the joint density by that probability leaves $f$. The accepted values
+therefore have exactly the target density, provided the assumptions hold.</p>
+
+<p>Each attempt succeeds independently with probability $1/c$. The number of
+attempts per accepted value is geometric with mean $c$, and obtaining $n$
+accepted values takes about $nc$ candidates on average. A proposal shaped like
+the target wastes fewer draws. If $c=10$, for example, only about 10% of
+candidates survive.</p>
+
+<p>The tightest choice is $c=\sup_x f(x)/g(x)$, or the maximum for the smooth
+examples here. I should derive that bound analytically. Checking <code class="language-plaintext highlighter-rouge">c</code> against a
+grid maximum is useful diagnostics, but it cannot prove a global inequality.</p>
+
+<h3 id="example-a-standard-normal-from-an-exponential-proposal">Example: a standard normal from an exponential proposal</h3>
+
+<p>An Exp(1) proposal has support $x \ge 0$, so first sample $X=|Z|$ for a standard
+normal $Z$. Its half-normal density is</p>
+
+\[f(x) = \sqrt{\frac{2}{\pi}}e^{-x^2/2},
+\qquad x \ge 0.\]
+
+<p>Use $g(x)=e^{-x}$ and sample it with $Y=-\log(U)$. To find the envelope, examine
+the ratio rather than the two densities separately:</p>
+
+\[\frac{f(x)}{g(x)}
+= \sqrt{\frac{2}{\pi}}e^{x-x^2/2}
+= \sqrt{\frac{2e}{\pi}}e^{-(x-1)^2/2}.\]
+
+<p>The ratio is largest at $x=1$, which gives</p>
+
+\[c = \frac{f(1)}{g(1)}
+= \sqrt{\frac{2e}{\pi}}
+\approx 1.315489,
+\qquad
+\frac{1}{c} \approx 0.760173.\]
+
+<p>The acceptance test simplifies to</p>
+
+\[U \le \exp\!\left(-\frac{(Y-1)^2}{2}\right).\]
+
+<figure>
+  <img src="/assets/images/simulation/half-normal-rejection-envelope.png" width="1200" height="800" loading="lazy" alt="The half-normal target lies beneath an amber exponential envelope scaled by c. The two curves touch at x equals 1. The unscaled exponential proposal is dashed and does not cover the target near zero." />
+  <figcaption>The area under $f$ is 1; the area under $cg$ is $c$. Their ratio
+  is the expected acceptance rate. The unscaled $g$ is not an envelope near
+  zero.</figcaption>
+</figure>
+
+<p>After acceptance, attach a sign with an independent fair coin:
+$Z=X$ or $Z=-X$, each with probability $1/2$. That restores the standard normal
+distribution on the whole real line. The sign flip is valid because of this
+particular symmetry. It is not a general finishing step, and it would be wrong
+for a variable constrained to $(0,1)$.</p>
+
+<h3 id="example-recognizing-beta3-3">Example: recognizing Beta(3, 3)</h3>
+
+<p>Return to the polynomial target:</p>
+
+\[f(x) = 30x^2(1-x)^2
+= \frac{x^{3-1}(1-x)^{3-1}}{B(3,3)},
+\qquad 0 &lt; x &lt; 1.\]
+
+<p>Since</p>
+
+\[B(3,3)
+= \frac{\Gamma(3)\Gamma(3)}{\Gamma(6)}
+= \frac{2!\,2!}{5!}
+= \frac{1}{30},\]
+
+<p>this is exactly a $\operatorname{Beta}(3,3)$ density. Recognizing the family
+provides theoretical checks before running any code:</p>
+
+\[E[X] = \frac{3}{3+3} = \frac{1}{2},
+\qquad
+\operatorname{Var}(X)
+= \frac{3\cdot3}{(3+3)^2(3+3+1)}
+= \frac{1}{28},\]
+
+<p>so the standard deviation is $1/\sqrt{28} \approx 0.188982$.</p>
+
+<p>Use the proposal $g(x)=2x$ from the inverse-CDF example, with
+$Y=\sqrt{U}$. The density ratio is</p>
+
+\[\frac{f(x)}{g(x)} = 15x(1-x)^2,\]
+
+<p>and its derivative is</p>
+
+\[\frac{d}{dx}\left[15x(1-x)^2\right]
+= 15(1-x)(1-3x).\]
+
+<p>The maximum occurs at $x=1/3$; the root at $x=1$ is a minimum. Therefore</p>
+
+\[c = 15\left(\frac{1}{3}\right)\left(1-\frac{1}{3}\right)^2
+= \frac{20}{9}
+\approx 2.222222,
+\qquad
+\frac{1}{c} = \frac{9}{20} = 0.45.\]
+
+<p>For a proposed $Y$, the test becomes</p>
+
+\[U \le \frac{f(Y)}{cg(Y)}
+= \frac{27}{4}Y(1-Y)^2.\]
+
+<p>The original assignment asked me to show $g(x)&gt;f(x)$. That statement is false:</p>
+
+\[f(0.5) = 30(0.5)^2(0.5)^2 = 1.875,
+\qquad
+g(0.5) = 1.\]
+
+<p>The correct requirement is $c\,g(x)\ge f(x)$, not $g(x)&gt;f(x)$. The envelope
+constant cannot be skipped.</p>
+
+<figure>
+  <img src="/assets/images/simulation/beta-33-rejection-envelope.png" width="1200" height="800" loading="lazy" alt="The Beta 3,3 target lies beneath a triangular amber envelope c times g. The curves touch at x equals one third. The dashed unscaled proposal g of x equals 2x passes below the target near its peak." />
+  <figcaption>The envelope touches the target where $f/g$ reaches its maximum.
+  About 45% of proposals should be accepted with this choice of $g$.</figcaption>
+</figure>
+
+<p>Here is the compact version of the sampling loop. It assumes that $f$ and $g$
+have already been validated and that $c$ has a proof behind it. The explicit
+check on the acceptance probability catches an invalid envelope if a proposed
+value violates it.</p>
+
+<div class="language-r highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="n">accept_reject</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="k">function</span><span class="p">(</span><span class="n">f</span><span class="p">,</span><span class="w"> </span><span class="n">g</span><span class="p">,</span><span class="w"> </span><span class="n">rg</span><span class="p">,</span><span class="w"> </span><span class="n">c</span><span class="p">,</span><span class="w"> </span><span class="n">n</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">10000</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w">
+  </span><span class="n">stopifnot</span><span class="p">(</span><span class="nf">is.function</span><span class="p">(</span><span class="n">f</span><span class="p">),</span><span class="w"> </span><span class="nf">is.function</span><span class="p">(</span><span class="n">g</span><span class="p">),</span><span class="w"> </span><span class="nf">is.function</span><span class="p">(</span><span class="n">rg</span><span class="p">),</span><span class="w">
+            </span><span class="nf">is.finite</span><span class="p">(</span><span class="n">c</span><span class="p">),</span><span class="w"> </span><span class="n">c</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="m">1</span><span class="p">,</span><span class="w"> </span><span class="n">n</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="m">0</span><span class="p">)</span><span class="w">
+  </span><span class="n">x</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">numeric</span><span class="p">(</span><span class="m">0</span><span class="p">)</span><span class="w">
+  </span><span class="n">attempts</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="m">0L</span><span class="w">
+  </span><span class="n">accepted</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="m">0L</span><span class="w">
+
+  </span><span class="k">while</span><span class="w"> </span><span class="p">(</span><span class="nf">length</span><span class="p">(</span><span class="n">x</span><span class="p">)</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w">
+    </span><span class="n">y</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">rg</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w">
+    </span><span class="n">probability</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">f</span><span class="p">(</span><span class="n">y</span><span class="p">)</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="p">(</span><span class="n">c</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">g</span><span class="p">(</span><span class="n">y</span><span class="p">))</span><span class="w">
+    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nf">any</span><span class="p">(</span><span class="o">!</span><span class="nf">is.finite</span><span class="p">(</span><span class="n">probability</span><span class="p">))</span><span class="w"> </span><span class="o">||</span><span class="w">
+        </span><span class="nf">any</span><span class="p">(</span><span class="n">probability</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="m">0</span><span class="w"> </span><span class="o">|</span><span class="w"> </span><span class="n">probability</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="m">1</span><span class="p">))</span><span class="w"> </span><span class="p">{</span><span class="w">
+      </span><span class="n">stop</span><span class="p">(</span><span class="s2">"Envelope or support check failed at a proposed value."</span><span class="p">)</span><span class="w">
+    </span><span class="p">}</span><span class="w">
+
+    </span><span class="n">keep</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">runif</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="n">probability</span><span class="w">
+    </span><span class="n">attempts</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">attempts</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">n</span><span class="w">
+    </span><span class="n">accepted</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">accepted</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="nf">sum</span><span class="p">(</span><span class="n">keep</span><span class="p">)</span><span class="w">
+    </span><span class="n">x</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="nf">c</span><span class="p">(</span><span class="n">x</span><span class="p">,</span><span class="w"> </span><span class="n">y</span><span class="p">[</span><span class="n">keep</span><span class="p">])</span><span class="w">
+  </span><span class="p">}</span><span class="w">
+
+  </span><span class="c1"># Count every accepted candidate before truncating the final batch.</span><span class="w">
+  </span><span class="nf">list</span><span class="p">(</span><span class="n">x</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">x</span><span class="p">[</span><span class="nf">seq_len</span><span class="p">(</span><span class="n">n</span><span class="p">)],</span><span class="w"> </span><span class="n">acceptance_rate</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">accepted</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="n">attempts</span><span class="p">)</span><span class="w">
+</span><span class="p">}</span><span class="w">
+
+</span><span class="n">f</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="k">function</span><span class="p">(</span><span class="n">x</span><span class="p">)</span><span class="w"> </span><span class="m">30</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">x</span><span class="o">^</span><span class="m">2</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="p">(</span><span class="m">1</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">x</span><span class="p">)</span><span class="o">^</span><span class="m">2</span><span class="w">
+</span><span class="n">g</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="k">function</span><span class="p">(</span><span class="n">x</span><span class="p">)</span><span class="w"> </span><span class="m">2</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">x</span><span class="w">
+</span><span class="n">rg</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="k">function</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="nf">sqrt</span><span class="p">(</span><span class="n">runif</span><span class="p">(</span><span class="n">n</span><span class="p">))</span><span class="w">
+
+</span><span class="n">set.seed</span><span class="p">(</span><span class="m">631</span><span class="p">)</span><span class="w">
+</span><span class="n">result</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">accept_reject</span><span class="p">(</span><span class="n">f</span><span class="p">,</span><span class="w"> </span><span class="n">g</span><span class="p">,</span><span class="w"> </span><span class="n">rg</span><span class="p">,</span><span class="w"> </span><span class="n">c</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">20</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="m">9</span><span class="p">,</span><span class="w"> </span><span class="n">n</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">100000</span><span class="p">)</span><span class="w">
+</span><span class="n">x</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">result</span><span class="o">$</span><span class="n">x</span><span class="w">
+</span><span class="nf">c</span><span class="p">(</span><span class="n">mean</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">mean</span><span class="p">(</span><span class="n">x</span><span class="p">),</span><span class="w"> </span><span class="n">sd</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">sd</span><span class="p">(</span><span class="n">x</span><span class="p">),</span><span class="w"> </span><span class="n">acceptance</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">result</span><span class="o">$</span><span class="n">acceptance_rate</span><span class="p">)</span><span class="w">
+</span></code></pre></div></div>
+
+<p>The seeded run returns a mean of 0.499760, a standard deviation of 0.188734,
+and an acceptance rate of 0.449760. Those are close to the theoretical 0.5,
+0.188982, and 0.45, without pretending that random output must equal its
+expectation exactly.</p>
+
+<h3 id="a-uniform-envelope-for-a-general-beta-distribution">A uniform envelope for a general beta distribution</h3>
+
+<p>For $\operatorname{Beta}(a,b)$ with $a&gt;1$ and $b&gt;1$,</p>
+
+\[f(x) = \frac{x^{a-1}(1-x)^{b-1}}{B(a,b)},
+\qquad 0&lt;x&lt;1.\]
+
+<p>A uniform proposal has $g(x)=1$ on this interval, so the envelope constant is
+just the maximum density. The mode is</p>
+
+\[x^* = \frac{a-1}{a+b-2},
+\qquad
+c = f(x^*).\]
+
+<p>Draw $Y\sim\operatorname{Uniform}(0,1)$ and accept when
+$U\le f(Y)/c$. R supplies the normalized density through <code class="language-plaintext highlighter-rouge">dbeta(x, a, b)</code>,
+so there is no need to integrate the gamma function on every call.</p>
+
+<p>The condition $a&gt;1$ and $b&gt;1$ is essential for this uniform proposal. If either
+parameter is below 1, the density is unbounded at an endpoint and no finite
+uniform envelope exists. That does not make rejection sampling impossible in
+general; it means I need a different proposal or a specialized generator. For
+ordinary work, <code class="language-plaintext highlighter-rouge">rbeta</code> is the sensible choice. Writing the sampler was the
+learning exercise, not a reason to replace R’s implementation.</p>
+
+<h2 id="check-the-output-then-quantify-the-difference">Check the output, then quantify the difference</h2>
+
+<p>A histogram that looks plausible is a useful first check. It is not enough on
+its own. I want to check:</p>
+
+<ul>
+  <li>every simulated value lies in the allowed support;</li>
+  <li>sample moments are reasonably close to their theoretical values;</li>
+  <li>the observed acceptance rate is near $1/c$;</li>
+  <li>the estimated density follows the intended target.</li>
+</ul>
+
+<p>A kernel density estimate (KDE) smooths the sample into a curve $\hat f$.
+Evaluate that curve and the true density on the same sorted grid
+$x_1&lt;\cdots&lt;x_m$, then integrate their absolute difference with the trapezoid
+rule:</p>
+
+\[E = \int \left|\hat f(x)-f(x)\right|dx
+\approx
+\sum_{i=1}^{m-1}
+\frac{x_{i+1}-x_i}{2}
+\left(|d_i|+|d_{i+1}|\right),
+\qquad
+d_i=\hat f(x_i)-f(x_i).\]
+
+<p>The absolute area is non-negative. For two complete densities it is at most 2.
+When the calculation is restricted to a plotting window, it measures the area
+inside that window instead.</p>
+
+<p>This is the calculation used in the revised notebook and in the page’s R
+script:</p>
+
+<div class="language-r highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="n">trapz</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="k">function</span><span class="p">(</span><span class="n">x</span><span class="p">,</span><span class="w"> </span><span class="n">y</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w">
+  </span><span class="nf">sum</span><span class="p">((</span><span class="n">y</span><span class="p">[</span><span class="m">-1</span><span class="p">]</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">y</span><span class="p">[</span><span class="o">-</span><span class="nf">length</span><span class="p">(</span><span class="n">y</span><span class="p">)])</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="m">2</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">diff</span><span class="p">(</span><span class="n">x</span><span class="p">))</span><span class="w">
+</span><span class="p">}</span><span class="w">
+
+</span><span class="n">curve_area_error</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="k">function</span><span class="p">(</span><span class="n">sim</span><span class="p">,</span><span class="w"> </span><span class="n">f_true</span><span class="p">,</span><span class="w"> </span><span class="n">from</span><span class="p">,</span><span class="w"> </span><span class="n">to</span><span class="p">,</span><span class="w"> </span><span class="n">n_grid</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">2000</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w">
+  </span><span class="n">x</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">seq</span><span class="p">(</span><span class="n">from</span><span class="p">,</span><span class="w"> </span><span class="n">to</span><span class="p">,</span><span class="w"> </span><span class="n">length.out</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">n_grid</span><span class="p">)</span><span class="w">
+  </span><span class="n">kde</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">density</span><span class="p">(</span><span class="n">sim</span><span class="p">)</span><span class="w">
+  </span><span class="n">y_sim</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">approx</span><span class="p">(</span><span class="n">kde</span><span class="o">$</span><span class="n">x</span><span class="p">,</span><span class="w"> </span><span class="n">kde</span><span class="o">$</span><span class="n">y</span><span class="p">,</span><span class="w"> </span><span class="n">xout</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">x</span><span class="p">,</span><span class="w"> </span><span class="n">rule</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">2</span><span class="p">)</span><span class="o">$</span><span class="n">y</span><span class="w">
+  </span><span class="n">y_true</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">f_true</span><span class="p">(</span><span class="n">x</span><span class="p">)</span><span class="w">
+  </span><span class="nf">list</span><span class="p">(</span><span class="n">error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">trapz</span><span class="p">(</span><span class="n">x</span><span class="p">,</span><span class="w"> </span><span class="nf">abs</span><span class="p">(</span><span class="n">y_sim</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">y_true</span><span class="p">)),</span><span class="w">
+       </span><span class="n">x</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">x</span><span class="p">,</span><span class="w"> </span><span class="n">y_sim</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">y_sim</span><span class="p">,</span><span class="w"> </span><span class="n">y_true</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">y_true</span><span class="p">)</span><span class="w">
+</span><span class="p">}</span><span class="w">
+
+</span><span class="n">err</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">curve_area_error</span><span class="p">(</span><span class="n">x</span><span class="p">,</span><span class="w"> </span><span class="k">function</span><span class="p">(</span><span class="n">t</span><span class="p">)</span><span class="w"> </span><span class="n">dbeta</span><span class="p">(</span><span class="n">t</span><span class="p">,</span><span class="w"> </span><span class="m">3</span><span class="p">,</span><span class="w"> </span><span class="m">3</span><span class="p">),</span><span class="w"> </span><span class="m">0</span><span class="p">,</span><span class="w"> </span><span class="m">1</span><span class="p">)</span><span class="w">
+</span><span class="n">err</span><span class="o">$</span><span class="n">error</span><span class="w">
+</span><span class="c1"># [1] 0.01011914</span><span class="w">
+</span></code></pre></div></div>
+
+<p>Sorting the grid matters. Applying <code class="language-plaintext highlighter-rouge">trapz</code> directly to unsorted random draws
+would integrate a jagged path back and forth through the sample, not the area
+between two density functions.</p>
+
+<figure>
+  <img src="/assets/images/simulation/beta-33-simulation-check.png" width="1200" height="1100" loading="lazy" alt="Top: a histogram of 100,000 simulated Beta 3,3 values follows the theoretical density. Bottom: the sample's kernel density estimate closely follows the same curve, with an absolute area between them of 0.010119." />
+  <figcaption>The histogram and KDE tell the same story as the numerical
+  checks. The KDE uses R's default bandwidth; changing that bandwidth changes
+  the error slightly.</figcaption>
+</figure>
+
+<p>The three assignment examples produced the following results with
+<code class="language-plaintext highlighter-rouge">set.seed(631)</code> and 100,000 retained draws. “Observed / theory” is a comparison,
+not a claim that the two should be identical in a finite sample.</p>
+
+<div class="table-scroll" role="region" tabindex="0" aria-label="Acceptance-rejection simulation results">
+
+  <table>
+    <thead>
+      <tr>
+        <th>Example</th>
+        <th style="text-align: right">Acceptance, observed / theory</th>
+        <th style="text-align: right">Mean, observed / theory</th>
+        <th style="text-align: right">SD, observed / theory</th>
+        <th style="text-align: right">Area error</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Normal, using the half-normal step</td>
+        <td style="text-align: right">0.760085 / 0.760173</td>
+        <td style="text-align: right">-0.000091 / 0</td>
+        <td style="text-align: right">1.002661 / 1</td>
+        <td style="text-align: right">0.012364</td>
+      </tr>
+      <tr>
+        <td>Beta(3, 3), proposal $g(x)=2x$</td>
+        <td style="text-align: right">0.449760 / 0.450000</td>
+        <td style="text-align: right">0.499760 / 0.500000</td>
+        <td style="text-align: right">0.188734 / 0.188982</td>
+        <td style="text-align: right">0.010119</td>
+      </tr>
+      <tr>
+        <td>Beta(2, 4), uniform proposal</td>
+        <td style="text-align: right">0.472127 / 0.474074</td>
+        <td style="text-align: right">0.332870 / 0.333333</td>
+        <td style="text-align: right">0.177466 / 0.178174</td>
+        <td style="text-align: right">0.011610</td>
+      </tr>
+    </tbody>
+  </table>
+
+</div>
+
+<p>The normal error is calculated on $[-4,4]$; both beta errors use $[0,1]$.
+KDE boundary bias and bandwidth selection affect these numbers, so they are
+diagnostics rather than a formal distribution test or a proof of correctness.</p>
+
+<h2 id="monte-carlo-estimation-and-variance-reduction">Monte Carlo estimation and variance reduction</h2>
+
+<p>Generating a sample is often only the first step. The next task is to estimate
+an expectation. For independent observations $W_i$ with finite variance,</p>
+
+\[\widehat\theta_n = \frac{1}{n}\sum_{i=1}^n W_i,
+\qquad
+\operatorname{SE}(\widehat\theta_n)
+= \frac{\operatorname{sd}(W)}{\sqrt{n}}.\]
+
+<p>The average is still random. Reporting a standard error or an approximate
+confidence interval is more informative than reporting a long decimal from a
+single run.</p>
+
+<h3 id="estimating-pi-with-random-points">Estimating pi with random points</h3>
+
+<p>Draw $(X,Y)$ uniformly on the square $[-1/2,1/2]^2$, and let</p>
+
+\[I = \mathbf 1\{X^2+Y^2\le 1/4\}.\]
+
+<p>The inscribed circle has area $\pi/4$ and the square has area 1, so
+$P(I=1)=\pi/4$. The hit-or-miss estimator and its standard error are</p>
+
+\[\hat\pi_{\text{hit}} = \frac{4}{n}\sum_{i=1}^n I_i,
+\qquad
+\operatorname{SE}(\hat\pi_{\text{hit}})
+= \sqrt{\frac{\pi(4-\pi)}{n}}.\]
+
+<p>Conditioning removes one source of randomness. For a unit-circle indicator and
+$V_1\sim\operatorname{Uniform}(-1,1)$,</p>
+
+\[E[I\mid V_1] = \sqrt{1-V_1^2}.\]
+
+<p>Since $\lvert V_1\rvert$ is uniform on $(0,1)$, this gives</p>
+
+\[\frac{\pi}{4} = E\left[\sqrt{1-U^2}\right],
+\qquad
+\hat\pi_{\text{cond}}
+= \frac{4}{n}\sum_{i=1}^n\sqrt{1-U_i^2},\]
+
+<p>with</p>
+
+\[\operatorname{SE}(\hat\pi_{\text{cond}})
+= \sqrt{\frac{32/3-\pi^2}{n}}.\]
+
+<p>By the conditional variance decomposition, conditioning cannot increase the
+variance of the estimator.</p>
+
+<p>Antithetic sampling pairs a uniform input with its reflection. Let
+$h(u)=\sqrt{1-u^2}$. Then</p>
+
+\[\hat\pi_{\text{anti}}
+= \frac{4}{n}\sum_{i=1}^{n/2}
+\left[h(U_i)+h(1-U_i)\right].\]
+
+<p>Because $h$ is monotone, $h(U)$ and $h(1-U)$ are negatively correlated.
+Averaging the pair reduces variance while preserving the same expectation.
+This argument uses monotonicity; pairing arbitrary functions is not a blanket
+guarantee.</p>
+
+<p>The notebook’s comparison can be reproduced with base R:</p>
+
+<div class="language-r highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="n">mc_pi</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="k">function</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w">
+  </span><span class="n">xs</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">runif</span><span class="p">(</span><span class="n">n</span><span class="p">,</span><span class="w"> </span><span class="n">min</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">-0.5</span><span class="p">,</span><span class="w"> </span><span class="n">max</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">0.5</span><span class="p">)</span><span class="w">
+  </span><span class="n">ys</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">runif</span><span class="p">(</span><span class="n">n</span><span class="p">,</span><span class="w"> </span><span class="n">min</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">-0.5</span><span class="p">,</span><span class="w"> </span><span class="n">max</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">0.5</span><span class="p">)</span><span class="w">
+  </span><span class="m">4</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">mean</span><span class="p">(</span><span class="n">xs</span><span class="o">^</span><span class="m">2</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">ys</span><span class="o">^</span><span class="m">2</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="m">0.5</span><span class="o">^</span><span class="m">2</span><span class="p">)</span><span class="w">
+</span><span class="p">}</span><span class="w">
+
+</span><span class="n">mc_pi_conditional</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="k">function</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w">
+  </span><span class="n">u</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">runif</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w">
+  </span><span class="m">4</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">mean</span><span class="p">(</span><span class="nf">sqrt</span><span class="p">(</span><span class="m">1</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">u</span><span class="o">^</span><span class="m">2</span><span class="p">))</span><span class="w">
+</span><span class="p">}</span><span class="w">
+
+</span><span class="n">mc_pi_antithetic</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="k">function</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w">
+  </span><span class="n">u</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">runif</span><span class="p">(</span><span class="n">n</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="m">2</span><span class="p">)</span><span class="w">
+  </span><span class="m">4</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">mean</span><span class="p">((</span><span class="nf">sqrt</span><span class="p">(</span><span class="m">1</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">u</span><span class="o">^</span><span class="m">2</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="nf">sqrt</span><span class="p">(</span><span class="m">1</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="p">(</span><span class="m">1</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">u</span><span class="p">)</span><span class="o">^</span><span class="m">2</span><span class="p">))</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="m">2</span><span class="p">)</span><span class="w">
+</span><span class="p">}</span><span class="w">
+
+</span><span class="n">set.seed</span><span class="p">(</span><span class="m">631</span><span class="p">)</span><span class="w">
+</span><span class="n">naive</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">replicate</span><span class="p">(</span><span class="m">100</span><span class="p">,</span><span class="w"> </span><span class="n">mc_pi</span><span class="p">(</span><span class="m">100000</span><span class="p">))</span><span class="w">
+</span><span class="n">conditional</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">replicate</span><span class="p">(</span><span class="m">100</span><span class="p">,</span><span class="w"> </span><span class="n">mc_pi_conditional</span><span class="p">(</span><span class="m">100000</span><span class="p">))</span><span class="w">
+</span><span class="n">antithetic</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">replicate</span><span class="p">(</span><span class="m">100</span><span class="p">,</span><span class="w"> </span><span class="n">mc_pi_antithetic</span><span class="p">(</span><span class="m">100000</span><span class="p">))</span><span class="w">
+</span></code></pre></div></div>
+
+<p>Each estimator uses $n$ scalar terms in a run. That is an evaluation-count
+comparison, not a wall-clock benchmark. Across 100 independent runs:</p>
+
+<div class="table-scroll" role="region" tabindex="0" aria-label="Monte Carlo estimator comparison">
+
+  <table>
+    <thead>
+      <tr>
+        <th>Estimator</th>
+        <th style="text-align: right">Mean estimate of $\pi$</th>
+        <th style="text-align: right">Observed SD per run</th>
+        <th style="text-align: right">Theoretical SD per run</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Hit-or-miss</td>
+        <td style="text-align: right">3.141977</td>
+        <td style="text-align: right">0.005879</td>
+        <td style="text-align: right">0.005193</td>
+      </tr>
+      <tr>
+        <td>Conditional expectation</td>
+        <td style="text-align: right">3.141375</td>
+        <td style="text-align: right">0.003099</td>
+        <td style="text-align: right">0.002823</td>
+      </tr>
+      <tr>
+        <td>Antithetic variables</td>
+        <td style="text-align: right">3.141513</td>
+        <td style="text-align: right">0.001566</td>
+        <td style="text-align: right">0.001481</td>
+      </tr>
+    </tbody>
+  </table>
+
+</div>
+
+<figure>
+  <img src="/assets/images/simulation/monte-carlo-pi-variance-reduction.png" width="1200" height="1100" loading="lazy" alt="Top: estimates from 100 runs cluster most tightly for antithetic sampling, then conditional expectation, then hit-or-miss. Bottom: a running hit-or-miss estimate fluctuates near pi as the sample grows, inside a narrowing band of two standard errors." />
+  <figcaption>The top panel compares independent runs at $n=100{,}000$. The
+  bottom panel is one cumulative path, whose consecutive estimates share most
+  of their data. It ends at 3.145592 after one million points, about 0.004
+  above $\pi$. A two-standard-error band is not a hard boundary.</figcaption>
+</figure>
+
+<p>The useful comparison is the spread of the estimates, not which run happened
+to land closest to $\pi$. In this experiment antithetic sampling has roughly
+one quarter of the hit-or-miss run-to-run SD.</p>
+
+<p>Ross also describes control variates. If $W$ has known expectation $\mu_W$, an
+estimator of $\theta=E[Y]$ can use</p>
+
+\[\hat\theta_b = \bar Y - b(\bar W-\mu_W),
+\qquad
+b_{\text{opt}} = \frac{\operatorname{Cov}(Y,W)}{\operatorname{Var}(W)}.\]
+
+<p>The correction has mean zero, so it preserves the target expectation. A good
+choice of $b$ subtracts some of the variation shared by $Y$ and $W$.</p>
+
+<h3 id="why-more-digits-are-expensive">Why more digits are expensive</h3>
+
+<p>For an independent-sample average, the standard error scales as
+$1/\sqrt n$. Ten times the accuracy costs about 100 times the samples.
+Variance reduction improves the constant in front of that rate, not the rate
+itself.</p>
+
+<p>Eight significant digits of $\pi$ require an absolute error below roughly
+$5\times10^{-8}$. Setting one standard error of the naive estimator to that
+value gives</p>
+
+\[n = \frac{\pi(4-\pi)}{(5\times10^{-8})^2}
+\approx 1.079\times10^{15}.\]
+
+<p>At ten million points per second, that is about 3.4 years of continuous
+sampling. Even then, one standard error only describes about 68% of the
+sampling distribution under a normal approximation. It does not guarantee
+eight correct digits.</p>
+
+<p>If the actual goal is digits of $\pi$, a deterministic formula such as</p>
+
+\[\frac{\pi}{4} = 4\arctan\frac{1}{5}-\arctan\frac{1}{239}\]
+
+<p>is a better tool. If the goal is to understand Monte Carlo estimation, the
+standard error is part of the answer.</p>
+
+<h2 id="where-this-applies">Where this applies</h2>
+
+<p>The same thinking supports bootstrap experiments, synthetic input generation,
+and simulations of statistical procedures. My
+<a href="/projects/grocery-chain-food-budget-evaluator/">grocery-chain food budget project</a>
+uses Monte Carlo repetition to compare testing procedures. It uses R’s
+built-in random generators rather than this hand-written sampler; the useful
+carryover is knowing how repeated random inputs turn into an estimate and its
+uncertainty.</p>
+
+<h2 id="key-takeaways">Key takeaways</h2>
+
+<ul>
+  <li>If $F^{-1}$ is tractable, $Y=F^{-1}(U)$ transforms a uniform draw into the
+target distribution.</li>
+  <li>Rejection sampling requires candidates from $g$ and a proven finite envelope
+$cg\ge f$. Its acceptance rate is $1/c$, with mean $c$ attempts per accepted
+value.</li>
+  <li>Support checks, theoretical moments, and a density comparison catch different
+mistakes. A nice histogram alone is not a validation strategy.</li>
+  <li>Monte Carlo uncertainty decreases like $1/\sqrt n$. Conditioning, antithetic
+variables, and control variates can reduce the constant, not that scaling.</li>
+</ul>
+
+<h2 id="practice">Practice</h2>
+
+<p>These are the questions I use to check whether I understand the method rather
+than just the R syntax.</p>
+
+<ol>
+  <li>For $f(x)=3x^2$ on $(0,1)$, derive $F$ and its inverse. You should get
+$X=U^{1/3}$. Simulate it and compare the sample mean with $E[X]=3/4$.</li>
+  <li>What goes wrong if $g(x)=0$ somewhere $f(x)&gt;0$? Why can no finite envelope
+fix that situation?</li>
+  <li>Why is the expected number of rejection-sampling attempts $c$? What
+acceptance rate would you expect when $c=10$?</li>
+  <li>Why is the random sign valid in the normal example but invalid for
+Beta(3, 3)? Check the support before answering.</li>
+  <li>If an estimator has SD 0.005 at $n=100{,}000$, what sample size gives SD
+0.0005 under the same assumptions? The $1/\sqrt n$ rule gives ten million,
+not one million.</li>
+</ol>
+
+<h2 id="sources">Sources</h2>
+
+<ul>
+  <li>Sheldon Ross, <em>A First Course in Probability</em>, 10th ed., Chapter 10,
+Sections 10.1-10.4: simulation, inverse transformation, rejection sampling,
+and variance reduction.</li>
+  <li>R documentation for <a href="https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Uniform.html">uniform distributions</a>,
+<a href="https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Beta.html">beta distributions</a>,
+and <a href="https://stat.ethz.ch/R-manual/R-devel/library/stats/html/density.html">kernel density estimation</a>.</li>
+  <li><a href="/assets/code/simulating-from-any-distribution.R">Reproduction script for the figures and reported results</a>.</li>
+</ul>
+
+</article>
+
+  </main>
+  <footer class="site-footer">
+  <div class="container footer-inner">
+    <p>&copy; Finly Turnier — Built with Jekyll, hosted on GitHub Pages.</p>
+    <p class="footer-links">
+      <a href="mailto:finly.turnier@gmail.com">Email</a>
+      <a href="/resume/">Resume</a>
+    </p>
+  </div>
+</footer>
+
+</body>
+</html>

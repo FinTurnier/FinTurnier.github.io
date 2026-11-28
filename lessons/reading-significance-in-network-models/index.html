@@ -1,0 +1,935 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reading significance in network models · Finly Turnier</title>
+  <meta name="description" content="Portfolio of Finly Turnier: software engineer with a mechanical and aerospace engineering foundation. Projects, notes, lessons, and a career timeline from en...">
+  <link rel="stylesheet" href="/assets/css/style.css">
+  <link rel="alternate" type="application/rss+xml" title="Finly Turnier" href="/feed.xml">
+  <!-- Begin Jekyll SEO tag v2.8.0 -->
+<title>Reading significance in network models | Finly Turnier</title>
+<meta name="generator" content="Jekyll v3.10.0" />
+<meta property="og:title" content="Reading significance in network models" />
+<meta name="author" content="Finly Turnier" />
+<meta property="og:locale" content="en_US" />
+<meta name="description" content="Objective and purpose" />
+<meta property="og:description" content="Objective and purpose" />
+<link rel="canonical" href="https://finturnier.github.io/lessons/reading-significance-in-network-models/" />
+<meta property="og:url" content="https://finturnier.github.io/lessons/reading-significance-in-network-models/" />
+<meta property="og:site_name" content="Finly Turnier" />
+<meta property="og:type" content="article" />
+<meta property="article:published_time" content="2022-11-15T00:00:00+00:00" />
+<meta name="twitter:card" content="summary" />
+<meta property="twitter:title" content="Reading significance in network models" />
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"BlogPosting","author":{"@type":"Person","name":"Finly Turnier"},"dateModified":"2022-11-15T00:00:00+00:00","datePublished":"2022-11-15T00:00:00+00:00","description":"Objective and purpose","headline":"Reading significance in network models","mainEntityOfPage":{"@type":"WebPage","@id":"https://finturnier.github.io/lessons/reading-significance-in-network-models/"},"url":"https://finturnier.github.io/lessons/reading-significance-in-network-models/"}</script>
+<!-- End Jekyll SEO tag -->
+
+  
+  <script>
+    window.MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']],
+        displayMath: [['$$', '$$'], ['\\[', '\\]']],
+        processEscapes: true
+      },
+      options: {
+        skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code']
+      }
+    };
+  </script>
+  <script id="MathJax-script" async
+          src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js"></script>
+  
+  
+  <script data-goatcounter="https://kemet101.goatcounter.com/count"
+          async src="https://gc.zgo.at/count.js"></script>
+  
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+  <div class="container header-inner">
+    <a class="brand" href="/">
+      <span class="brand-mark" aria-hidden="true">FT</span>
+      <span class="brand-name">Finly Turnier</span>
+    </a>
+    <nav class="site-nav" aria-label="Primary">
+      <a href="/projects/">Projects</a>
+      <a href="/timeline/">Timeline</a>
+      <a href="/notes/">Notes</a>
+      <a href="/lessons/">Lessons</a>
+      <a href="/about/">About</a>
+    </nav>
+  </div>
+</header>
+
+  <main id="main" class="container">
+    <article class="page note">
+  <header class="page-header">
+    <p class="eyebrow">Lessons
+       · <time datetime="2022-11-15T00:00:00+00:00">Nov 15, 2022</time>
+    </p>
+    <h1>Reading significance in network models</h1>
+    <p class="lede">I use exponential random graph models to connect network structure with the probability of a tie. This page works through the math, R fits, uncertainty, and longitudinal interpretation, including several corrections to my earlier analysis.</p>
+    
+    <ul class="tag-list" aria-label="Tags">
+      <li class="tag">data</li><li class="tag">concept</li><li class="tag">statistical-methods-for-computer-science</li>
+    </ul>
+    
+  </header>
+  <h2 id="objective-and-purpose">Objective and purpose</h2>
+
+<p>I revisited exponential random graph models because I wanted to understand the
+probability model behind the coefficient tables, not just scan for significance
+stars. I re-derived the small-graph and density examples, reran the cross-sectional
+R models, and checked their diagnostics against the original data. I also reran
+the longitudinal models with explicit covariate specifications and convergence
+checks. This is my working reference for specifying, interpreting, and checking
+a network model.</p>
+
+<h2 id="introduction">Introduction</h2>
+
+<p>A network records relationships among entities: friendships among people,
+connections among computers, or citations among papers. The units of analysis are
+both the vertices and the possible ties between them. That creates a statistical
+problem. If two people share a friend, their remaining ties may not be independent.</p>
+
+<p>An exponential random graph model (ERGM) assigns probabilities to whole graphs.
+Its terms can represent density, reciprocity, shared partners, or attribute
+matching. I can therefore ask whether a specified collection of local patterns is
+associated with the observed network while accounting for the other terms in the
+model. That is stronger than treating every pair as an unrelated data point, but
+it is not automatically evidence of causation.</p>
+
+<h2 id="objectives">Objectives</h2>
+
+<ul>
+  <li>Describe how dependence among ties changes a network probability model.</li>
+  <li>Calculate tie probabilities for small graphs and for an independent-dyad baseline.</li>
+  <li>Derive the conditional log-odds of a tie from ERGM change statistics.</li>
+  <li>Fit and interpret structural and attribute terms with the <code class="language-plaintext highlighter-rouge">ergm</code> package in R.</li>
+  <li>Evaluate estimates with uncertainty intervals, simulation diagnostics, and
+goodness-of-fit comparisons.</li>
+  <li>Distinguish a cross-sectional ERGM from longitudinal actor-oriented and
+mechanistic network models.</li>
+</ul>
+
+<h2 id="background-and-intuition">Background and intuition</h2>
+
+<p>A graph $G=(V,E)$ has a vertex set $V$ and an edge set $E$. For $n$ vertices, an
+undirected graph without self-loops has $n(n-1)/2$ possible ties. A directed graph
+has $n(n-1)$ possible arcs because $i\to j$ and $j\to i$ are different outcomes.
+I write $Y_{ij}=1$ when the tie is present and $0$ otherwise; $Y$ is the whole
+random graph and $y$ is an observed graph.</p>
+
+<p>A pair of vertices is called a dyad. The simplest model lets every dyad have the
+same independent probability of a tie. It is useful as a baseline, but it cannot
+represent clustering. In a more realistic model, adding one tie can change the
+number of triangles, reciprocal arcs, or same-attribute ties. Those changes make
+other ties more or less likely.</p>
+
+<p>Common terms have different meanings:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Term</th>
+      <th>What the statistic counts</th>
+      <th>Conditional interpretation of a positive coefficient</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">edges</code></td>
+      <td>Number of ties</td>
+      <td>Higher baseline tendency toward ties</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">nodematch("race")</code></td>
+      <td>Ties whose endpoints match on race</td>
+      <td>Greater odds of a same-race tie, holding other terms fixed</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">mutual</code></td>
+      <td>Reciprocated directed dyads</td>
+      <td>Greater tendency to return an arc; not defined for an undirected relation</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">triangle</code></td>
+      <td>Closed undirected triads</td>
+      <td>Greater contribution from closing triangles, conditional on the rest of the graph</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">gwesp</code></td>
+      <td>Geometrically weighted shared-partner configuration</td>
+      <td>A diminishing-returns description of local closure rather than an unrestricted raw triangle count</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>The last two rows address related patterns, but they are not interchangeable.
+Raw triangle and star counts can make an ERGM place nearly all its probability on
+almost-empty or almost-complete graphs. This near-degeneracy is one reason to
+consider geometrically weighted terms and inspect simulations from the fitted
+model (Snijders et al., 2006).</p>
+
+<h2 id="formal-treatment">Formal treatment</h2>
+
+<h3 id="an-independent-dyad-baseline">An independent-dyad baseline</h3>
+
+<p>Suppose all $m$ possible dyads are independent and each has tie probability $p$.
+For an observed graph $y$ with $e$ edges, the Bernoulli likelihood is</p>
+
+\[L(p)=p^e(1-p)^{m-e}.\]
+
+<p>This product is valid because independence was assumed. It is not a general
+formula for an ERGM with dependent ties. Maximizing the log-likelihood gives</p>
+
+\[\hat p=\frac em,
+\qquad
+\operatorname{logit}(\hat p)
+=\log\frac{\hat p}{1-\hat p}
+=\log\frac{e}{m-e}.\]
+
+<p>The edges-only ERGM has exactly this interpretation. Its coefficient is a log-odds
+parameter, not an edge count.</p>
+
+<h3 id="a-three-node-probability-calculation">A three-node probability calculation</h3>
+
+<p>For three vertices, there are three possible undirected edges and therefore
+$2^3=8$ graphs. Conditional on there being exactly one edge, a uniform model gives
+each of the three possible graphs probability $1/3$. A specified pair is connected
+in one of those graphs, so its conditional tie probability is also $1/3$.</p>
+
+<p>For a directed three-node graph, there are six possible arcs. Conditional on
+exactly one arc, a specified ordered arc has probability $1/6$. The probability of
+an arc in either direction between a specified unordered pair is $2/6=1/3$. The
+conditioning event matters: these are not the unconditional probabilities under
+an arbitrary ERGM.</p>
+
+<h3 id="the-exponential-family-form">The exponential-family form</h3>
+
+<p>Let $g(y,x)$ be a vector of network statistics and let $x$ contain fixed vertex or
+dyad attributes. With parameter vector $\theta$, an ERGM on a finite set of graphs
+$\mathcal Y$ is</p>
+
+\[P_\theta(Y=y\mid x)
+=\frac{\exp\{\theta^\top g(y,x)\}}{\kappa(\theta,\mathcal Y,x)},\]
+
+<p>where the normalizing constant is</p>
+
+\[\kappa(\theta,\mathcal Y,x)
+=\sum_{z\in\mathcal Y}\exp\{\theta^\top g(z,x)\}.\]
+
+<p>The sum runs over all allowed graphs. A model with more edges than another graph
+receives a factor $e^{\theta_e}$ for each additional edge when the other statistics
+are unchanged. With several terms, their combined contribution determines the
+probability.</p>
+
+<p>The normalizer makes the probabilities sum to one. It also prevents the model from
+being evaluated as one simple product of independent tie probabilities. Even a
+44-vertex undirected graph has $2^{946}$ possible graphs on its complete dyad set,
+so direct enumeration is impractical.</p>
+
+<h3 id="change-scores-give-the-local-interpretation">Change scores give the local interpretation</h3>
+
+<p>Hold every dyad except $(i,j)$ fixed. Let $y_{ij}^{+}$ be the graph with that tie
+present and $y_{ij}^{-}$ the graph with it absent. Define the vector of change
+statistics as</p>
+
+\[\Delta_{ij}g(y,x)=g(y_{ij}^{+},x)-g(y_{ij}^{-},x).\]
+
+<p>The normalizers cancel in the odds ratio, yielding</p>
+
+\[\operatorname{logit}P_\theta(Y_{ij}=1\mid Y_{-ij}=y_{-ij},x)
+=\theta^\top\Delta_{ij}g(y,x).\]
+
+<p>This is the interpretation I find most useful: a coefficient describes how a term
+changes the conditional log-odds of a tie. If adding a tie closes two triangles,
+the raw-triangle change statistic is two, not one. In a model with only an edges
+term, every change statistic is one and every dyad has the same tie probability.
+In a model with triangles or other dependence terms, an edges coefficient alone
+is not a general tie probability.</p>
+
+<h3 id="estimation-and-model-specification">Estimation and model specification</h3>
+
+<p>For observed statistics $g(y_{\mathrm{obs}},x)$, the maximum-likelihood score
+equation is</p>
+
+\[\nabla_\theta\ell(\theta)
+=g(y_{\mathrm{obs}},x)-E_\theta[g(Y,x)].\]
+
+<p>At an interior maximum, expected sufficient statistics equal their observed
+values. Monte Carlo maximum likelihood approximates those expectations with graphs
+simulated from the model. The coefficients, standard errors, and log-likelihood
+can then carry Monte Carlo error in addition to statistical uncertainty.</p>
+
+<p>Maximum pseudolikelihood estimation (MPLE) replaces the dependent model with a
+logistic-regression approximation. It can provide starting values and is exact for
+dyad-independent models. For dependent terms, treating dyads as independent can
+produce misleading estimates and uncertainty, so I would not substitute an MPLE
+table without checking the estimation method.</p>
+
+<p>Snijders et al. (2006) explain why raw stars and triangles can lead to unstable,
+near-degenerate specifications. They propose alternatives including geometrically
+weighted degree and alternating $k$-triangle or shared-partner statistics. In
+current <code class="language-plaintext highlighter-rouge">ergm</code> syntax, terms such as <code class="language-plaintext highlighter-rouge">gwdegree</code> and <code class="language-plaintext highlighter-rouge">gwesp</code> implement related
+ideas with decay parameters that reduce the incremental weight of higher counts.
+These terms still require substantive justification and diagnostics; they are not
+an automatic repair for every poorly identified model.</p>
+
+<h2 id="modeling-workflow">Modeling workflow</h2>
+
+<ol>
+  <li>Define the relation and graph support. Decide whether ties are directed, whether
+self-loops or multiple edges are possible, and how missing dyads are handled.</li>
+  <li>Align vertex identifiers and attributes before fitting. Check matrix symmetry
+against the meaning of the relation rather than assuming the file is correct.</li>
+  <li>Plot the graph and inspect counts, components, isolates, and degree. Use the
+plot to find data problems; do not use its appearance as a hypothesis test.</li>
+  <li>Choose statistics that express a stated network mechanism. Include an edges or
+outdegree baseline and avoid a long search through terms chosen only by p-values.</li>
+  <li>Fit with <code class="language-plaintext highlighter-rouge">ergm</code> and call <code class="language-plaintext highlighter-rouge">summary(fit)</code> so standard errors and estimation
+details are printed. Printing only the fitted object can omit the uncertainty.</li>
+  <li>Inspect MCMC traces, approximate acceptance behavior, and model degeneracy.
+Repeat sensitive fits with different seeds or longer samples when needed.</li>
+  <li>Compare simulated and observed statistics that were not all used as model terms.
+Report where the model fails instead of treating a converged fit as adequate.</li>
+  <li>Use longitudinal data and a longitudinal model when the question concerns tie
+formation, dissolution, or behavior change over time.</li>
+</ol>
+
+<h2 id="r-implementation-and-visualization">R implementation and visualization</h2>
+
+<p>The <a href="/assets/code/reading-significance-in-network-models.R">cross-sectional reproduction script</a>
+loads the Grey’s Anatomy CSV files, validates their alignment, symmetrizes the
+undirected relation, fits the static models below, and writes the figures. I ran it with
+R 4.6.1, <code class="language-plaintext highlighter-rouge">network</code> 1.20.0, <code class="language-plaintext highlighter-rouge">sna</code> 2.8, and <code class="language-plaintext highlighter-rouge">ergm</code> 4.12.0. The input directory must
+contain <code class="language-plaintext highlighter-rouge">gray-adj.csv</code> and <code class="language-plaintext highlighter-rouge">gray-attr.csv</code>. The enhanced workbook contains the
+separate RSiena refits.</p>
+
+<p>The central preparation and model code is:</p>
+
+<div class="language-r highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="n">library</span><span class="p">(</span><span class="n">network</span><span class="p">)</span><span class="w">
+</span><span class="n">library</span><span class="p">(</span><span class="n">sna</span><span class="p">)</span><span class="w">
+</span><span class="n">library</span><span class="p">(</span><span class="n">ergm</span><span class="p">)</span><span class="w">
+
+</span><span class="n">adj</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">data.matrix</span><span class="p">(</span><span class="n">read.csv</span><span class="p">(</span><span class="w">
+  </span><span class="s2">"gray-adj.csv"</span><span class="p">,</span><span class="w"> </span><span class="n">row.names</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">1</span><span class="p">,</span><span class="w"> </span><span class="n">check.names</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">FALSE</span><span class="w">
+</span><span class="p">))</span><span class="w">
+</span><span class="n">attr</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">read.csv</span><span class="p">(</span><span class="s2">"gray-attr.csv"</span><span class="p">,</span><span class="w"> </span><span class="n">stringsAsFactors</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">FALSE</span><span class="p">)</span><span class="w">
+</span><span class="n">stopifnot</span><span class="p">(</span><span class="w">
+  </span><span class="n">nrow</span><span class="p">(</span><span class="n">adj</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">ncol</span><span class="p">(</span><span class="n">adj</span><span class="p">),</span><span class="w">
+  </span><span class="nf">all</span><span class="p">(</span><span class="n">adj</span><span class="w"> </span><span class="o">%in%</span><span class="w"> </span><span class="nf">c</span><span class="p">(</span><span class="m">0</span><span class="p">,</span><span class="w"> </span><span class="m">1</span><span class="p">)),</span><span class="w">
+  </span><span class="n">nrow</span><span class="p">(</span><span class="n">attr</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">nrow</span><span class="p">(</span><span class="n">adj</span><span class="p">),</span><span class="w">
+  </span><span class="n">identical</span><span class="p">(</span><span class="n">tolower</span><span class="p">(</span><span class="n">rownames</span><span class="p">(</span><span class="n">adj</span><span class="p">)),</span><span class="w"> </span><span class="n">tolower</span><span class="p">(</span><span class="n">attr</span><span class="o">$</span><span class="n">name</span><span class="p">))</span><span class="w">
+</span><span class="p">)</span><span class="w">
+
+</span><span class="c1"># The relation is undirected: either directed cell establishes a tie.</span><span class="w">
+</span><span class="n">adj</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="m">1L</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="p">((</span><span class="n">adj</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="m">1</span><span class="p">)</span><span class="w"> </span><span class="o">|</span><span class="w"> </span><span class="p">(</span><span class="n">t</span><span class="p">(</span><span class="n">adj</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="m">1</span><span class="p">))</span><span class="w">
+</span><span class="n">diag</span><span class="p">(</span><span class="n">adj</span><span class="p">)</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="m">0L</span><span class="w">
+
+</span><span class="n">ga.net</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">network</span><span class="p">(</span><span class="n">adj</span><span class="p">,</span><span class="w"> </span><span class="n">directed</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">FALSE</span><span class="p">,</span><span class="w"> </span><span class="n">loops</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">FALSE</span><span class="p">)</span><span class="w">
+</span><span class="n">ga.net</span><span class="w"> </span><span class="o">%v%</span><span class="w"> </span><span class="s2">"vertex.names"</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">rownames</span><span class="p">(</span><span class="n">adj</span><span class="p">)</span><span class="w">
+</span><span class="n">ga.net</span><span class="w"> </span><span class="o">%v%</span><span class="w"> </span><span class="s2">"sex"</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">attr</span><span class="o">$</span><span class="n">sex</span><span class="w">
+</span><span class="n">ga.net</span><span class="w"> </span><span class="o">%v%</span><span class="w"> </span><span class="s2">"race"</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">attr</span><span class="o">$</span><span class="n">race</span><span class="w">
+
+</span><span class="n">set.seed</span><span class="p">(</span><span class="m">122</span><span class="p">)</span><span class="w">
+</span><span class="n">fit_edges</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">ergm</span><span class="p">(</span><span class="n">ga.net</span><span class="w"> </span><span class="o">~</span><span class="w"> </span><span class="n">edges</span><span class="p">)</span><span class="w">
+</span><span class="n">fit_triangle</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">ergm</span><span class="p">(</span><span class="w">
+  </span><span class="n">ga.net</span><span class="w"> </span><span class="o">~</span><span class="w"> </span><span class="n">edges</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">triangle</span><span class="p">,</span><span class="w">
+  </span><span class="n">control</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">control.ergm</span><span class="p">(</span><span class="n">seed</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">122</span><span class="p">)</span><span class="w">
+</span><span class="p">)</span><span class="w">
+</span><span class="n">fit_sex</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">ergm</span><span class="p">(</span><span class="n">ga.net</span><span class="w"> </span><span class="o">~</span><span class="w"> </span><span class="n">edges</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">nodematch</span><span class="p">(</span><span class="s2">"sex"</span><span class="p">))</span><span class="w">
+</span><span class="n">fit_race</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">ergm</span><span class="p">(</span><span class="n">ga.net</span><span class="w"> </span><span class="o">~</span><span class="w"> </span><span class="n">edges</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">nodematch</span><span class="p">(</span><span class="s2">"race"</span><span class="p">))</span><span class="w">
+</span><span class="n">fit_race_sex</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">ergm</span><span class="p">(</span><span class="w">
+  </span><span class="n">ga.net</span><span class="w"> </span><span class="o">~</span><span class="w"> </span><span class="n">edges</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">nodematch</span><span class="p">(</span><span class="s2">"race"</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">nodematch</span><span class="p">(</span><span class="s2">"sex"</span><span class="p">)</span><span class="w">
+</span><span class="p">)</span><span class="w">
+</span><span class="n">summary</span><span class="p">(</span><span class="n">fit_race_sex</span><span class="p">)</span><span class="w">
+</span></code></pre></div></div>
+
+<p>The raw upper and lower triangles of the supplied matrix each contain 45 ones,
+but eight dyads disagree. Since the relation is undirected, I used a logical OR:
+a tie exists if either cell records it. That produces 49 edges. Silently reading
+only one triangle would discard five of those ties. Two nonzero diagonal entries
+are removed because the graph has no self-loops.</p>
+
+<p>A later input audit found that the column positions for Olivia and O’Malley are
+swapped relative to the row order. The supplied reference code uses matrix position,
+so the fits below retain that 49-edge reference graph. Reordering columns by name
+instead gives 46 edges and no triangles. The script now reports both results. I
+cannot resolve that discrepancy from the supplied files, so the triadic results are
+a sensitivity-limited illustration rather than an unqualified description of the
+characters’ contact network.</p>
+
+<p>For the network figure, I sized vertices by betweenness centrality rather than
+degree. Betweenness is the extent to which a vertex lies on shortest paths between
+other vertices. I labeled only the five highest-betweenness vertices to keep the
+plot readable.</p>
+
+<figure>
+  <img src="/assets/images/network-models/gray-anatomy-betweenness.png" width="1800" height="1400" loading="lazy" alt="An undirected contact network with orange female and blue male vertices. Larger vertices have higher betweenness. Karev, Sloan, Torres, Altman, and Owen are labeled." />
+  <figcaption>The network after logical-OR symmetrization. Vertex size represents
+  betweenness, and colors use the data file's sex codes. Large vertices connect
+  otherwise separated parts of the graph; the plot alone does not establish why
+  the ties formed.</figcaption>
+</figure>
+
+<h2 id="worked-examples">Worked examples</h2>
+
+<h3 id="example-1-one-edge-among-three-vertices">Example 1: one edge among three vertices</h3>
+
+<p>Let the vertices be $A$, $B$, and $C$. The three one-edge undirected graphs contain
+respectively $AB$, $AC$, or $BC$. Under a uniform distribution conditional on one
+edge, each has probability $1/3$. The pair $AB$ therefore has conditional
+probability $1/3$, and the other two pairs have the same probability by symmetry.</p>
+
+<p>If instead exactly one directed arc is present, there are six equally likely
+outcomes. The arc $A\to B$ has probability $1/6$. This small enumeration fixes the
+support before attempting a likelihood calculation.</p>
+
+<h3 id="example-2-density-and-the-edges-coefficient">Example 2: density and the edges coefficient</h3>
+
+<p>The Grey’s Anatomy example has 44 vertices. Its number of possible undirected dyads
+is</p>
+
+\[m=\binom{44}{2}=\frac{44\cdot43}{2}=946.\]
+
+<p>After symmetrization there are 49 ties, so</p>
+
+\[\hat p=\frac{49}{946}=0.05179704,\]
+
+<p>and the edges coefficient is</p>
+
+\[\hat\theta_e=\log\frac{49/946}{1-49/946}
+=\log\frac{49}{897}
+=-2.907236.\]
+
+<p>The current R fit reports a standard error of 0.1467. The approximate 95% Wald
+interval is</p>
+
+\[-2.9072\pm1.96(0.1467)=(-3.1948,-2.6197).\]
+
+<p>This calculation says that an edges-only model assigns probability about 0.0518 to
+each independent dyad. It does not say that the real network’s ties are independent,
+and $-2.9072$ is not the number of non-missing edges. The edge count is 49.</p>
+
+<p>The vertex attributes contain 23 F and 21 M codes, and 8 Black, 4 Other, and 32
+White codes. These categories describe the supplied file. They are not a claim
+about every possible identity or about people outside this fictional network.</p>
+
+<h3 id="example-3-a-raw-triangle-term">Example 3: a raw triangle term</h3>
+
+<p>There are four triangles in the symmetrized graph. The current <code class="language-plaintext highlighter-rouge">edges + triangle</code>
+fit gives:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Term</th>
+      <th style="text-align: right">Estimate</th>
+      <th style="text-align: right">Standard error</th>
+      <th style="text-align: right">Approximate 95% interval</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Edges</td>
+      <td style="text-align: right">-3.0419</td>
+      <td style="text-align: right">0.1783</td>
+      <td style="text-align: right">(-3.3914, -2.6924)</td>
+    </tr>
+    <tr>
+      <td>Triangle</td>
+      <td style="text-align: right">0.7879</td>
+      <td style="text-align: right">0.5580</td>
+      <td style="text-align: right">(-0.3058, 1.8816)</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>The triangle z ratio is $0.7879/0.5580=1.412$, with a reported two-sided normal
+p-value of 0.158. This fit does not give clear evidence against a zero triangle
+coefficient. It also does not prove that closure is absent. Four triangles provide
+little information, and the raw statistic is difficult to estimate reliably here.</p>
+
+<p>An earlier saved fit reported 0.7379 with standard error 0.4649, and another worked
+fit reported 0.8096 with standard error 0.3434. The changing estimates and Monte
+Carlo error are reasons to inspect the sample and rerun sensitive specifications,
+not to select whichever p-value looks best. A geometrically weighted shared-partner
+term is a reasonable next comparison.</p>
+
+<h3 id="example-4-attribute-matching-and-sign-interpretation">Example 4: attribute matching and sign interpretation</h3>
+
+<p>For <code class="language-plaintext highlighter-rouge">edges + nodematch("sex")</code>, the model is dyad-independent:</p>
+
+\[\operatorname{logit}(p_{ij})=\theta_e+\theta_s I(x_i=x_j),\]
+
+<p>where $I(x_i=x_j)$ is one for a same-sex dyad and zero otherwise. The observed 49
+ties split into 6 same-sex and 43 different-sex ties. The fitted coefficients are
+$-2.3256$ for edges and $-2.0073$ for same-sex matching, with standard errors
+0.1598 and 0.4408.</p>
+
+<p>The matching effect means that same-sex tie odds are multiplied by</p>
+
+\[e^{-2.0073}=0.1343,\]
+
+<p>or are about 86.6% lower than different-sex odds under this model. The negative
+sign is evidence against same-sex homophily in this specification, not evidence for
+it. The implied probabilities are</p>
+
+\[p_{\text{different}}=\operatorname{logit}^{-1}(-2.3256)=0.08903,\]
+
+\[p_{\text{same}}=\operatorname{logit}^{-1}(-2.3256-2.0073)=0.01296.\]
+
+<p>These probabilities apply to this two-term dyad-independent model. They would not
+remain universal if shared-partner or other dependence terms were added.</p>
+
+<p>For <code class="language-plaintext highlighter-rouge">edges + nodematch("race")</code>, 35 ties join the same race category and 14 join
+different categories. The matching estimate is 0.7082 with standard error 0.3233,
+so its approximate 95% interval is $(0.0745,1.3419)$. The odds multiplier is
+$e^{0.7082}=2.0303$. This is positive same-race matching conditional on the model,
+not a causal estimate of preference.</p>
+
+<p>The combined fit gives:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Term</th>
+      <th style="text-align: right">Estimate</th>
+      <th style="text-align: right">Standard error</th>
+      <th style="text-align: right">Approximate 95% interval</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Edges</td>
+      <td style="text-align: right">-2.7978</td>
+      <td style="text-align: right">0.2795</td>
+      <td style="text-align: right">(-3.3456, -2.2500)</td>
+    </tr>
+    <tr>
+      <td>Same race</td>
+      <td style="text-align: right">0.7530</td>
+      <td style="text-align: right">0.3275</td>
+      <td style="text-align: right">(0.1111, 1.3949)</td>
+    </tr>
+    <tr>
+      <td>Same sex</td>
+      <td style="text-align: right">-2.0272</td>
+      <td style="text-align: right">0.4416</td>
+      <td style="text-align: right">(-2.8927, -1.1617)</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>Both signs remain the same when the two attributes enter together. That is a model
+comparison for this fictional network, not a general social conclusion. The earlier
+saved output printed the point estimates without standard errors because it printed
+the fitted object rather than <code class="language-plaintext highlighter-rouge">summary(fit)</code>; point estimates alone cannot support
+Wald tests or intervals.</p>
+
+<h3 id="example-5-longitudinal-actor-oriented-models">Example 5: longitudinal actor-oriented models</h3>
+
+<p>The longitudinal example uses three waves of directed friendship nominations from
+50 girls, beginning in 1995, with smoking and alcohol measures. Its documentation
+describes this excerpt as material for numerical illustration, not a properly
+delineated network for substantive inference. An RSiena stochastic actor-oriented
+model represents a sequence of unobserved microsteps between observed waves. At an opportunity, an actor may create, remove, or retain a
+tie according to the evaluation function. This differs from a static ERGM for one
+observed graph.</p>
+
+<p>I reran these models in the enhanced workbook with RSiena 1.6.6, seed 122, and
+2000 phase-3 iterations. If a fit’s overall maximum convergence ratio exceeded
+0.1, the estimation restarted from the previous estimates, up to twice. The fresh
+structural fit includes:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Term</th>
+      <th style="text-align: right">Estimate</th>
+      <th style="text-align: right">Standard error</th>
+      <th>Reading</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Rate, period 1</td>
+      <td style="text-align: right">6.4490</td>
+      <td style="text-align: right">1.0844</td>
+      <td>Frequency of actor opportunities, not a zero-null social effect</td>
+    </tr>
+    <tr>
+      <td>Rate, period 2</td>
+      <td style="text-align: right">5.2599</td>
+      <td style="text-align: right">0.9108</td>
+      <td>Frequency of opportunities in the second interval</td>
+    </tr>
+    <tr>
+      <td>Outdegree</td>
+      <td style="text-align: right">-2.7033</td>
+      <td style="text-align: right">0.1229</td>
+      <td>Lower baseline tendency to maintain or create outgoing ties</td>
+    </tr>
+    <tr>
+      <td>Reciprocity</td>
+      <td style="text-align: right">2.4978</td>
+      <td style="text-align: right">0.2193</td>
+      <td>Positive tendency to reciprocate</td>
+    </tr>
+    <tr>
+      <td>Transitive triplets</td>
+      <td style="text-align: right">0.6701</td>
+      <td style="text-align: right">0.1477</td>
+      <td>Positive contribution from transitive closure</td>
+    </tr>
+    <tr>
+      <td>Three-cycles</td>
+      <td style="text-align: right">-0.1024</td>
+      <td style="text-align: right">0.2964</td>
+      <td>Interval includes zero; no clear evidence for this term</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>The overall maximum convergence ratio is 0.0875 for this fit. Convergence t-ratios
+diagnose whether simulated moment conditions have stabilized. They are not tests
+of social hypotheses. Likewise, a rate parameter describes how often actors get
+opportunities to change ties. A statistically nonsignificant rate would not, by
+itself, show that a network had settled down.</p>
+
+<p>The alcohol covariate model gives outdegree $-2.7158$ (SE 0.1232), reciprocity
+$2.4531$ (0.2120), and transitive triplets $0.6675$ (0.1442). Its alcohol terms
+are:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Term</th>
+      <th style="text-align: right">Estimate</th>
+      <th style="text-align: right">Standard error</th>
+      <th style="text-align: right">Approximate 95% interval</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Alcohol alter</td>
+      <td style="text-align: right">-0.0477</td>
+      <td style="text-align: right">0.0649</td>
+      <td style="text-align: right">(-0.1749, 0.0795)</td>
+    </tr>
+    <tr>
+      <td>Alcohol ego</td>
+      <td style="text-align: right">0.0165</td>
+      <td style="text-align: right">0.0723</td>
+      <td style="text-align: right">(-0.1252, 0.1582)</td>
+    </tr>
+    <tr>
+      <td>Alcohol ego × alter</td>
+      <td style="text-align: right">0.1311</td>
+      <td style="text-align: right">0.0510</td>
+      <td style="text-align: right">(0.0311, 0.2311)</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>The interaction has $z=0.1311/0.0510\approx2.571$ and a two-sided normal p-value
+of about 0.0102. My earlier note incorrectly called it insignificant. The positive
+product coefficient describes one covariate configuration under the variable’s
+coding and centering. An ego-by-alter product is not, in general, a similarity
+statistic, so I would not relabel it as a general homophily effect. This fit’s
+overall maximum convergence ratio is 0.0864.</p>
+
+<p>This is a network-selection model with alcohol as a covariate. It does not estimate
+alcohol-use socialization without a corresponding behavior-evolution model. Even
+with longitudinal data, separating selection from influence requires explicit
+modeling and assumptions.</p>
+
+<p>The full smoking fit gives smoke similarity 0.2309 with standard error 0.1852.
+Its approximate interval is $(-0.1321,0.5939)$ and $p\approx0.212$. More
+importantly, its overall maximum convergence ratio is 0.1458 after two restarts.
+That exceeds the workbook’s 0.1 threshold, so I treat this coefficient and its
+normal-based inference as provisional. I would improve the estimation before
+using it for a substantive conclusion.</p>
+
+<p>I also fit three reduced models without the three-cycle term, keeping transitive
+triplets in each specification. These are sensitivity checks, not a rule for
+choosing whichever model gives the smallest p-value.</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Fit</th>
+      <th style="text-align: right">Overall maximum convergence ratio</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Baseline</td>
+      <td style="text-align: right">0.0268</td>
+    </tr>
+    <tr>
+      <td>Structural</td>
+      <td style="text-align: right">0.0875</td>
+    </tr>
+    <tr>
+      <td>Alcohol covariates</td>
+      <td style="text-align: right">0.0864</td>
+    </tr>
+    <tr>
+      <td>Smoking similarity, provisional</td>
+      <td style="text-align: right">0.1458</td>
+    </tr>
+    <tr>
+      <td>Structural, reduced</td>
+      <td style="text-align: right">0.0947</td>
+    </tr>
+    <tr>
+      <td>Alcohol covariates, reduced</td>
+      <td style="text-align: right">0.0526</td>
+    </tr>
+    <tr>
+      <td>Smoking similarity, reduced</td>
+      <td style="text-align: right">0.0698</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>In the reduced alcohol fit, the ego-by-alter product is 0.1319 (SE 0.0492); reduced
+smoking similarity is 0.2224 (0.1870). The reduced structural model’s transitive
+triplets coefficient is 0.6256 (0.0788). The full smoking fit still has not met the
+convergence threshold, despite the other six fits doing so.</p>
+
+<h2 id="validation-and-goodness-of-fit">Validation and goodness of fit</h2>
+
+<p>For a scalar estimate $\hat\theta$ with standard error $s$, the usual approximate
+95% Wald interval is</p>
+
+\[\hat\theta\pm1.96s.\]
+
+<p>The two-standard-error rule is a rough version of this calculation. The associated
+normal-based check is $|z|=|\hat\theta/s|&gt;2$, approximately, rather than a
+universal boundary between a real effect and noise. A confidence interval describes
+a range of parameter values compatible with the model and data under its
+assumptions. Failure to reject zero does not establish that an effect is absent.</p>
+
+<p>I use the interval as a starting point, then ask whether the model and estimation
+are trustworthy. For the triangle fit, the trace plots should look like stable,
+mixed samples rather than trends or long flat runs.</p>
+
+<figure>
+  <img src="/assets/images/network-models/triangle-model-mcmc-diagnostics.png" width="1800" height="1400" loading="lazy" alt="MCMC diagnostics for the edges and triangle model, including trace and density plots and the difference in simulated edge and triangle statistics." />
+  <figcaption>Diagnostics for the raw-triangle fit. These plots assess the Monte
+  Carlo sample used for estimation. They do not establish that a raw triangle term
+  is a good network specification.</figcaption>
+</figure>
+
+<p>Goodness of fit asks a different question: can networks simulated from the fitted
+model reproduce features of the observed graph? The <code class="language-plaintext highlighter-rouge">gof</code> function compares
+statistics including degree, geodesic distance, and edgewise shared partners. The
+figure below focuses on minimum geodesic distance. The black line is observed, and
+the boxes summarize simulated networks. NR means pairs not reachable from one
+another.</p>
+
+<figure>
+  <img src="/assets/images/network-models/gender-model-goodness-of-fit.png" width="1800" height="1400" loading="lazy" alt="Goodness-of-fit plot for minimum geodesic distance. The observed black line mostly lies within or near the boxes summarizing simulations from the edges and same-sex matching model. Unreachable pairs are labeled NR." />
+  <figcaption>Geodesic-distance goodness of fit for the sex-matching model. The
+  observed distances are broadly within the simulated range, with some deviations.
+  This does not prove adequacy for degree, shared partners, or unobserved social
+  processes.</figcaption>
+</figure>
+
+<p>The last pre-final triangle estimation sample had mean differences of -0.8877
+for edges and -0.9452 for triangles relative to the observed statistics. Its
+printed triangle moment-check p-value was $1.65\times10^{-14}$. The diagnostic
+function notes that this sample precedes the final parameter refinement, so this
+is not a final-model goodness-of-fit test. It is still a warning that the raw
+triangle fit deserves longer simulation checks and comparison with another
+specification.</p>
+
+<p>The sex model reproduces its fitted statistics reasonably well in the seeded
+goodness-of-fit sample: 48.64 mean edges versus 49 observed, and 5.58 mean
+same-sex ties versus 6 observed. Other summaries expose a poor fit. The observed
+graph has no isolates and 24 degree-one vertices, while the simulations average
+4.37 isolates and 10.62 degree-one vertices. It also has four edges whose endpoints
+have two shared partners; the simulated mean is 0.12. The distance plot alone
+would miss these failures. I would not use this simple model as an adequate
+description of the whole network.</p>
+
+<p>The script independently checks vertex and edge counts, density, the analytic
+edges-only coefficient, triangle counts, and attribute-matching totals. Those
+checks validate the arithmetic and data preparation. Simulation checks address
+estimation and model fit. Neither kind can validate a causal story that the model
+did not identify.</p>
+
+<h2 id="error-uncertainty-and-trade-offs">Error, uncertainty, and trade-offs</h2>
+
+<p>There are at least three sources of uncertainty here. Sampling uncertainty is
+represented by standard errors under the model. Monte Carlo error comes from using
+simulated graphs to approximate likelihood quantities. Specification error comes
+from leaving out structure or choosing the wrong relation and support. A small
+standard error cannot compensate for the third.</p>
+
+<p>Longer MCMC runs reduce simulation error but cost more time and memory. More terms
+can describe more network patterns, yet they can also become highly collinear or
+nearly degenerate. I prefer a small set of terms with a clear change-score
+interpretation, followed by checks against alternatives such as <code class="language-plaintext highlighter-rouge">gwesp</code>.</p>
+
+<p>Cross-sectional ERGMs and longitudinal actor-oriented models answer different
+questions. An ERGM describes a graph distribution at observation; RSiena models
+actor decisions between waves. The dynamic models in Asikainen et al. (2020) and
+Crimaldi et al. (2015) study how repeated triadic closure and homophily generate
+network evolution. They should not be treated as just additional ERGM coefficient
+tables. Asikainen et al. specifically distinguish cumulative network evolution
+from static exponential-family descriptions.</p>
+
+<h2 id="pitfalls-and-limitations">Pitfalls and limitations</h2>
+
+<ul>
+  <li>Do not multiply Bernoulli probabilities across dyads when the model explicitly
+makes those dyads dependent.</li>
+  <li>Do not report an edges coefficient as an edge count, or as a universal tie
+probability when dependence terms are present.</li>
+  <li>Do not add reciprocity to an undirected model. Since $Y_{ij}=Y_{ji}$, mutual and
+directed reciprocity are not identified. Disconnected components are irrelevant
+to that exclusion.</li>
+  <li>Do not call a coefficient evidence for homophily without checking its sign and
+the statistic’s coding. Positive matching is not the same as an ego-by-alter
+product.</li>
+  <li>Do not equate a nonsignificant result with no effect, and do not choose terms by
+repeatedly deleting the largest p-value.</li>
+  <li>Do not interpret a rate as a social-effect null test or a convergence t-ratio as
+a substantive hypothesis test.</li>
+  <li>Do not infer causation from this fictional cross-sectional network or from a plot
+of central vertices. Selection, influence, opportunity, and missing data need
+separate treatment.</li>
+  <li>Check that <code class="language-plaintext highlighter-rouge">includeEffects</code> receives the intended <code class="language-plaintext highlighter-rouge">interaction1</code> argument. Two
+earlier calls omitted it, so RSiena reported no alcohol or smoking effects and
+duplicated the structural model. In the reduced fits, I select the structural
+terms explicitly and add covariates in separate calls; otherwise, removing the
+three-cycle term can accidentally remove transitive triplets too.</li>
+</ul>
+
+<h2 id="practice">Practice</h2>
+
+<ol>
+  <li>Enumerate the eight undirected graphs on three vertices. Group them by edge
+count and derive the conditional probability of a specified pair when exactly
+two edges are present. The answer is $2/3$.</li>
+  <li>For a 10-vertex undirected graph with 18 edges, compute density and the
+edges-only coefficient. The answers are $18/45=0.4$ and
+$\log(18/27)\approx-0.4055$.</li>
+  <li>Suppose a proposed tie has change vector $(1,2)$ for edges and triangles. With
+coefficients $(-3,0.4)$, calculate its conditional tie probability. The log-odds
+are $-2.2$, so the probability is $\operatorname{logit}^{-1}(-2.2)\approx0.09975$.</li>
+  <li>For an estimate of 0.6654 and standard error 0.1499, calculate the approximate
+95% Wald interval and explain what it does not show about causation.</li>
+  <li>Refit the triangle example with a geometrically weighted shared-partner term.
+Compare convergence, simulated degree and distance distributions, and the
+interpretation of the closure coefficient rather than comparing p-values alone.</li>
+</ol>
+
+<h2 id="further-exploration">Further exploration</h2>
+
+<ul>
+  <li>Compare <code class="language-plaintext highlighter-rouge">triangle</code>, <code class="language-plaintext highlighter-rouge">gwesp</code>, and degree terms on a network with enough triadic
+structure to estimate them reliably.</li>
+  <li>Use temporal ERGMs or RSiena with repeated observations to study tie creation
+and dissolution, with explicit convergence and time-heterogeneity checks.</li>
+  <li>Add a behavior-evolution component when selection and peer influence are both
+substantively plausible.</li>
+  <li>Read the dynamic closure-and-homophily papers alongside a static ERGM and write
+down which quantities each model treats as fixed, random, or evolving.</li>
+</ul>
+
+<h2 id="references">References</h2>
+
+<h3 id="research-articles">Research articles</h3>
+
+<ul>
+  <li>Garry Robins, Pip Pattison, Yuval Kalish, and Dean Lusher (2007),
+“<a href="https://doi.org/10.1016/j.socnet.2006.08.002">An introduction to exponential random graph (p*) models for social networks</a>,”
+<em>Social Networks</em> 29, 173-191. This is the source for the exponential-family
+setup, dependence assumptions, and local interpretation of network terms.</li>
+  <li>Tom A. B. Snijders, Philippa E. Pattison, Garry L. Robins, and Mark S. Handcock
+(2006), “<a href="https://doi.org/10.1111/j.1467-9531.2006.00176.x">New Specifications for Exponential Random Graph Models</a>,”
+<em>Sociological Methodology</em> 36, 99-153. Two supplied PDFs contain this same
+article; it is cited once.</li>
+  <li>Aki Asikainen, Gerardo Iñiguez, Javier Ureña-Carrión, Kimmo Kaski, and Mikko
+Kivelä (2020), “<a href="https://doi.org/10.1126/sciadv.aax7310">Cumulative effects of triadic closure and homophily in social
+networks</a>,” <em>Science Advances</em> 6(19),
+eaax7310.</li>
+  <li>Alessio Crimaldi, Michela Del Vicario, Greg Morrison, Walter Quattrociocchi, and
+Massimo Riccaboni (2015), “<a href="https://arxiv.org/abs/1504.07101">Homophily and Triadic Closure in Evolving Social
+Networks</a>,” IMT Lucca EIC Working Paper
+03/2015.</li>
+</ul>
+
+<h3 id="data-software-and-visualization">Data, software, and visualization</h3>
+
+<ul>
+  <li>“<a href="https://www.stats.ox.ac.uk/~snijders/siena/s50_data.htm">Description excerpt of 50 girls from ‘Teenage Friends and Lifestyle Study’
+data</a>,” supplied as
+<code class="language-plaintext highlighter-rouge">Data_Description.pdf</code>. It documents the three waves, nomination limit, and
+alcohol and smoking variables used in the longitudinal examples.</li>
+  <li>Katya Ognyanova (2016), “<a href="https://kateto.net/sunbelt2016">Basic and advanced network visualization with R</a>,”
+Sunbelt 2016 Workshop, Newport Beach. This handout informs the network plotting
+and centrality discussion.</li>
+  <li>The Statnet Project, <a href="https://cran.r-project.org/package=ergm"><code class="language-plaintext highlighter-rouge">ergm</code> 4.12.0</a>,
+<a href="https://cran.r-project.org/package=network"><code class="language-plaintext highlighter-rouge">network</code> 1.20.0</a>, and
+<a href="https://cran.r-project.org/package=sna"><code class="language-plaintext highlighter-rouge">sna</code> 2.8</a>, used for the current R fits
+and figures.</li>
+  <li><a href="https://www.stats.ox.ac.uk/~snijders/siena/">RSiena 1.6.6 software and documentation</a>,
+used to fit the longitudinal models and check their rate, covariate, and convergence
+definitions.</li>
+  <li><a href="/assets/code/reading-significance-in-network-models.R">Reproduction script for the cross-sectional calculations and figures</a>.
+The longitudinal refits are in the enhanced workbook.</li>
+</ul>
+
+<h2 id="revision-notes">Revision notes</h2>
+
+<ul>
+  <li>Corrected the page date to November 15, 2022, matching the dated source note.</li>
+  <li>Replaced the claim that effects within two standard errors are noise with proper
+approximate Wald intervals and a statement about failure to reject zero.</li>
+  <li>Added explicit logical-OR symmetrization, verified 49 edges and four triangles,
+and separated the edge count from the edges-only coefficient.</li>
+  <li>Corrected the three-node directed probability, the Bernoulli-independence
+assumption, and the reason reciprocity is excluded from an undirected model.</li>
+  <li>Corrected the same-sex coefficient’s interpretation: it is negative in these
+fits. Added standard errors to the combined race-and-sex results and clarified
+the limits of causal interpretation.</li>
+  <li>Corrected the alcohol interaction from insignificant to approximately
+$p=0.0102$, stopped equating its product term with general homophily, and
+clarified rate and convergence diagnostics.</li>
+  <li>Reran seven longitudinal models with RSiena 1.6.6. Corrected the omitted
+<code class="language-plaintext highlighter-rouge">interaction1</code> arguments and kept transitive triplets in the reduced fits. The
+full smoking fit remains provisional because its convergence ratio is 0.1458.</li>
+  <li>Preserved the source notebook as <code class="language-plaintext highlighter-rouge">A12_Turnier_F_original_backup.ipynb</code> and added
+the executed <code class="language-plaintext highlighter-rouge">A12_Turnier_F_enhanced_copy.ipynb</code>, with model specifications,
+fresh results, diagnostics, and notes on the data-alignment sensitivity.</li>
+  <li>Replaced plotting code that mixed incompatible igraph, legend, and ggplot theme
+operations with a base <code class="language-plaintext highlighter-rouge">network</code> plot using betweenness-sized vertices and a
+correct legend. Added reproducible MCMC and goodness-of-fit figures rather than
+relying on screenshots.</li>
+</ul>
+
+</article>
+
+  </main>
+  <footer class="site-footer">
+  <div class="container footer-inner">
+    <p>&copy; Finly Turnier — Built with Jekyll, hosted on GitHub Pages.</p>
+    <p class="footer-links">
+      <a href="mailto:finly.turnier@gmail.com">Email</a>
+      <a href="/resume/">Resume</a>
+    </p>
+  </div>
+</footer>
+
+</body>
+</html>

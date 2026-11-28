@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Grocery Chain Food Budget Evaluator · Finly Turnier</title>
+  <meta name="description" content="Portfolio of Finly Turnier: software engineer with a mechanical and aerospace engineering foundation. Projects, notes, lessons, and a career timeline from en...">
+  <link rel="stylesheet" href="/assets/css/style.css">
+  <link rel="alternate" type="application/rss+xml" title="Finly Turnier" href="/feed.xml">
+  <!-- Begin Jekyll SEO tag v2.8.0 -->
+<title>Grocery Chain Food Budget Evaluator | Finly Turnier</title>
+<meta name="generator" content="Jekyll v3.10.0" />
+<meta property="og:title" content="Grocery Chain Food Budget Evaluator" />
+<meta name="author" content="Finly Turnier" />
+<meta property="og:locale" content="en_US" />
+<meta name="description" content="Overview" />
+<meta property="og:description" content="Overview" />
+<link rel="canonical" href="https://finturnier.github.io/projects/grocery-chain-food-budget-evaluator/" />
+<meta property="og:url" content="https://finturnier.github.io/projects/grocery-chain-food-budget-evaluator/" />
+<meta property="og:site_name" content="Finly Turnier" />
+<meta property="og:type" content="website" />
+<meta name="twitter:card" content="summary" />
+<meta property="twitter:title" content="Grocery Chain Food Budget Evaluator" />
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebPage","author":{"@type":"Person","name":"Finly Turnier"},"description":"Overview","headline":"Grocery Chain Food Budget Evaluator","url":"https://finturnier.github.io/projects/grocery-chain-food-budget-evaluator/"}</script>
+<!-- End Jekyll SEO tag -->
+
+  
+  
+  <script data-goatcounter="https://kemet101.goatcounter.com/count"
+          async src="https://gc.zgo.at/count.js"></script>
+  
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+  <div class="container header-inner">
+    <a class="brand" href="/">
+      <span class="brand-mark" aria-hidden="true">FT</span>
+      <span class="brand-name">Finly Turnier</span>
+    </a>
+    <nav class="site-nav" aria-label="Primary">
+      <a href="/projects/">Projects</a>
+      <a href="/timeline/">Timeline</a>
+      <a href="/notes/">Notes</a>
+      <a href="/lessons/">Lessons</a>
+      <a href="/about/">About</a>
+    </nav>
+  </div>
+</header>
+
+  <main id="main" class="container">
+    <article class="page project">
+  <header class="page-header">
+    <p class="eyebrow">Project · Johns Hopkins EP — 605.631</p>
+    <h1>Grocery Chain Food Budget Evaluator</h1>
+    <p class="lede">Course capstone for Statistical Methods for Computer Science — a Shiny app plus Monte Carlo analysis for comparing grocery costs across chains, built as inflation climbed in 2022.</p>
+    
+    <ul class="tag-list" aria-label="Technology stack">
+      <li class="tag">R</li><li class="tag">Shiny</li><li class="tag">Statistics</li>
+    </ul>
+    
+    
+  </header>
+  <h2 id="overview">Overview</h2>
+
+<p>The capstone project for my JHU statistics course asked one practical
+question: with inflation running through 2022, where does a grocery budget
+actually go further? I built the Grocery Chain Food Budget Evaluator, a
+Shiny app, around a price list I collected myself: 88 records from three
+chains (BJ’s, Big Y, and Walmart), with item, store, price, units, coupon
+savings, date, and category fields.</p>
+
+<p>87 of those records have a price: 54 from BJ’s, 28 from Big Y, and 5 from
+Walmart, dated June 2020 to September 2022. Most of them (65) are from 2022.
+The other fields are thinner. Units are recorded for 26 items, coupon savings
+for 10, and one item was on a buy-one-get-one deal.</p>
+
+<p>The project report framed five comparisons: bulk stores versus regular
+grocery, whether coupons are worth the hunt, local versus further-away
+stores, cost differences by item category and diet type, and how many items
+a fixed budget buys at each chain.</p>
+
+<h2 id="role">Role</h2>
+
+<p>Solo project, end to end: data collection, app development in R/Shiny, and
+the statistical analysis plan the milestones required (pseudocode, then a
+UI mockup, then the methods write-up, then the final build).</p>
+
+<h2 id="highlights">Highlights</h2>
+
+<ul>
+  <li>Shiny app with CSV upload, parsing of price strings into numeric values,
+histogram and bar-plot views of the dataset, and summary tables.</li>
+  <li>A Monte Carlo simulation of two-sample t-tests: 10,000 simulated
+comparisons of Student’s and Welch’s tests, with an F-test or Levene test
+deciding which one applies, and p-value histograms showing how often each
+procedure rejects at the chosen significance level. I drafted this in the
+final iteration but never connected it to the app’s interface, and the
+test functions it called were never written. I finished it later (see
+Revision notes).</li>
+  <li>Now that it runs, it shows the problem it was built to show. Take 5 prices from one store with a standard deviation of 3 and 25 from
+another with a standard deviation of 0.8, both normal, with no real
+difference in means, and use the F-test as the variance check.
+Student’s t-test then flags a difference in about a third of 10,000
+runs (33–34% across my runs), Welch’s test in about 5%, and the “test the
+variances first” recipe in about 7%, against a 5% target.</li>
+  <li>Milestone-driven build. The first cut was pseudocode plus a static mockup,
+and the final app came out of three graded iterations.</li>
+</ul>
+
+<h2 id="what-i-learned">What I learned</h2>
+
+<p>The gap between the pseudocode and the shipped app taught me the most. The
+plan had meal-combination logic, nutrient density, and coupon-likelihood
+grouping. The shipped app covered the data pipeline and plotting. The
+meal-planning features stayed stubbed, and the hypothesis-testing simulation
+was written but never wired to its inputs, so it never ran. Expectation and
+simulation still carried the statistical weight; see the related lessons on
+<a href="/lessons/expected-value-is-a-decision-tool/">expected value</a> and
+<a href="/lessons/simulating-from-any-distribution/">simulating from any distribution</a>.</p>
+
+<p>Run on the real data, BJ’s and Big Y prices fail the equal-variance check
+(F-test p = 0.0003), so the two-step recipe picks Welch’s test, which finds a
+difference in mean price (p = 0.0015; $7.50 vs $5.15). That compares the
+items I happened to buy at each store, not the same basket at both, so it
+says more about BJ’s bulk packages than about which chain is cheaper. A
+like-for-like comparison needs matched items, which the price list mostly
+doesn’t have.</p>
+
+<h2 id="status">Status</h2>
+
+<p>Coursework artifact (Fall 2022), revisited in 2026. The app now runs on my
+self-hosted web apps site with the simulation connected and the cleaned price
+list as its example dataset. That site isn’t public yet.</p>
+
+<blockquote>
+  <p>[!todo] Public link pending. Add it here once the web apps site is
+reachable from the internet. Meal-planning features from the pseudocode
+are still unbuilt.</p>
+</blockquote>
+
+<h2 id="revision-notes">Revision notes</h2>
+
+<ul>
+  <li>Corrected the dataset description. The price list has 88 records, not 89
+(the earlier count included the header row), and one record has no price.
+The priced records span June 2020 to September 2022, not just 2022.</li>
+  <li>Corrected the simulation claim. The submitted app contained the simulation
+code, but it was never connected to the interface and its test functions
+were missing, so it never ran. I wrote the missing Student’s, Welch’s,
+F-test, and Levene functions, checked them against R’s <code class="language-plaintext highlighter-rouge">t.test</code>,
+<code class="language-plaintext highlighter-rouge">var.test</code>, and an ANOVA on absolute deviations, and connected the panel.
+The results above come from that version.</li>
+  <li>Cleaned the dataset the app now opens with. I trimmed stray spaces, made
+store names consistent, converted prices and coupon savings to numbers, and
+dropped the one record without a price and an empty Meal column.</li>
+</ul>
+
+</article>
+
+  </main>
+  <footer class="site-footer">
+  <div class="container footer-inner">
+    <p>&copy; Finly Turnier — Built with Jekyll, hosted on GitHub Pages.</p>
+    <p class="footer-links">
+      <a href="mailto:finly.turnier@gmail.com">Email</a>
+      <a href="/resume/">Resume</a>
+    </p>
+  </div>
+</footer>
+
+</body>
+</html>

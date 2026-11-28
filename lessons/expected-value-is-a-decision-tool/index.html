@@ -1,0 +1,1085 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Expected value is a decision tool · Finly Turnier</title>
+  <meta name="description" content="Portfolio of Finly Turnier: software engineer with a mechanical and aerospace engineering foundation. Projects, notes, lessons, and a career timeline from en...">
+  <link rel="stylesheet" href="/assets/css/style.css">
+  <link rel="alternate" type="application/rss+xml" title="Finly Turnier" href="/feed.xml">
+  <!-- Begin Jekyll SEO tag v2.8.0 -->
+<title>Expected value is a decision tool | Finly Turnier</title>
+<meta name="generator" content="Jekyll v3.10.0" />
+<meta property="og:title" content="Expected value is a decision tool" />
+<meta name="author" content="Finly Turnier" />
+<meta property="og:locale" content="en_US" />
+<meta name="description" content="Objective and purpose" />
+<meta property="og:description" content="Objective and purpose" />
+<link rel="canonical" href="https://finturnier.github.io/lessons/expected-value-is-a-decision-tool/" />
+<meta property="og:url" content="https://finturnier.github.io/lessons/expected-value-is-a-decision-tool/" />
+<meta property="og:site_name" content="Finly Turnier" />
+<meta property="og:type" content="article" />
+<meta property="article:published_time" content="2022-10-16T00:00:00+00:00" />
+<meta name="twitter:card" content="summary" />
+<meta property="twitter:title" content="Expected value is a decision tool" />
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"BlogPosting","author":{"@type":"Person","name":"Finly Turnier"},"dateModified":"2022-10-16T00:00:00+00:00","datePublished":"2022-10-16T00:00:00+00:00","description":"Objective and purpose","headline":"Expected value is a decision tool","mainEntityOfPage":{"@type":"WebPage","@id":"https://finturnier.github.io/lessons/expected-value-is-a-decision-tool/"},"url":"https://finturnier.github.io/lessons/expected-value-is-a-decision-tool/"}</script>
+<!-- End Jekyll SEO tag -->
+
+  
+  <script>
+    window.MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']],
+        displayMath: [['$$', '$$'], ['\\[', '\\]']],
+        processEscapes: true
+      },
+      options: {
+        skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code']
+      }
+    };
+  </script>
+  <script id="MathJax-script" async
+          src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js"></script>
+  
+  
+  <script data-goatcounter="https://kemet101.goatcounter.com/count"
+          async src="https://gc.zgo.at/count.js"></script>
+  
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+  <div class="container header-inner">
+    <a class="brand" href="/">
+      <span class="brand-mark" aria-hidden="true">FT</span>
+      <span class="brand-name">Finly Turnier</span>
+    </a>
+    <nav class="site-nav" aria-label="Primary">
+      <a href="/projects/">Projects</a>
+      <a href="/timeline/">Timeline</a>
+      <a href="/notes/">Notes</a>
+      <a href="/lessons/">Lessons</a>
+      <a href="/about/">About</a>
+    </nav>
+  </div>
+</header>
+
+  <main id="main" class="container">
+    <article class="page note">
+  <header class="page-header">
+    <p class="eyebrow">Lessons
+       · <time datetime="2022-10-16T00:00:00+00:00">Oct 16, 2022</time>
+    </p>
+    <h1>Expected value is a decision tool</h1>
+    <p class="lede">The expectation module of my statistics course reframed a familiar formula for me — expected value is how you score a decision before you make it, especially when the decision repeats.</p>
+    
+    <ul class="tag-list" aria-label="Tags">
+      <li class="tag">data</li><li class="tag">concept</li><li class="tag">statistical-methods-for-computer-science</li>
+    </ul>
+    
+  </header>
+  <h2 id="objective-and-purpose">Objective and purpose</h2>
+
+<p>I revisited expectation because I wanted a working reference for comparing
+uncertain choices rather than a catalog of formulas. I re-derived the main
+results, corrected my earlier normal-variance and parking calculations, and
+tested the R code behind the examples. The page connects expectation to
+variance, covariance, conditional information, and prediction. It is the
+version I would use before building another decision calculator.</p>
+
+<h2 id="introduction">Introduction</h2>
+
+<p>Expected value is a probability-weighted average. If a random payoff $X$ takes
+value $x_j$ with probability $p_j$, then $E[X]=\sum_j x_jp_j$. The calculation
+gives more weight to likely outcomes without treating any one of them as a
+forecast.</p>
+
+<p>That makes expectation useful for scoring a repeated decision. It does not
+tell me what happens on the next attempt, and it need not be a possible
+outcome. I would not use it alone for a one-off decision with a downside I
+could not absorb. The mean is a starting point; the spread and the model’s
+assumptions are part of the decision too.</p>
+
+<h2 id="objectives">Objectives</h2>
+
+<ul>
+  <li>Calculate expectations of functions of discrete, continuous, and joint random
+variables.</li>
+  <li>Decompose sums and counts with linearity and indicator variables.</li>
+  <li>Compute variance, covariance, and correlation without adding unnecessary
+independence assumptions.</li>
+  <li>Apply the tower rule, conditional variance, and random-sum formulas.</li>
+  <li>Compare direct moment calculations, moment-generating functions, and normal
+distribution results, validating exact answers with numerical integration and
+seeded R simulations.</li>
+  <li>Evaluate when an expected-value ranking is insufficient for a real decision.</li>
+</ul>
+
+<h2 id="background-and-intuition">Background and intuition</h2>
+
+<p>Suppose the same gamble is repeated independently under identical conditions
+and has finite mean $\mu$. The strong law of large numbers says that the sample
+average converges to $\mu$ with probability one. This is the sense in which a
+positive-expectation choice pulls ahead over many repetitions. It says nothing
+about how long the run of losses before that might be.</p>
+
+<p>A finite variance adds a useful scale. For $n$ independent repetitions, the
+sample average has variance $\operatorname{Var}(X)/n$. More repetitions reduce
+the uncertainty in the average, but they do not change the risk of any
+individual outcome. I keep those two questions separate: what is the long-run
+score, and what can happen while I am waiting for it?</p>
+
+<h2 id="formal-treatment">Formal treatment</h2>
+
+<h3 id="definitions-and-existence">Definitions and existence</h3>
+
+<p>For a discrete random variable with probability mass function $p(x)$ and a
+continuous random variable with density $f(x)$,</p>
+
+\[E[X]=\sum_x xp(x),
+\qquad
+E[X]=\int_{-\infty}^{\infty}xf(x)\,dx.\]
+
+<p>More generally, a function of two random variables has expectation</p>
+
+\[E[g(X,Y)]=\sum_x\sum_y g(x,y)p(x,y)\]
+
+<p>in the jointly discrete case, and</p>
+
+\[E[g(X,Y)]
+=\int_{-\infty}^{\infty}\int_{-\infty}^{\infty}
+g(x,y)f(x,y)\,dy\,dx\]
+
+<p>in the jointly continuous case. There is no need to find the distribution of
+$g(X,Y)$ before taking its expectation.</p>
+
+<p>For a real-valued, finite decision score, I need $E[\lvert X\rvert]&lt;\infty$.
+A symmetric distribution can still fail this condition; the Cauchy
+distribution is the standard example. If $X$ is certain to lie in $[a,b]$ and
+its expectation exists, the weighted-average interpretation gives the useful
+check</p>
+
+\[a\le E[X]\le b.\]
+
+<h3 id="linearity-including-where-it-can-fail">Linearity, including where it can fail</h3>
+
+<p>When the expectations are finite,</p>
+
+\[E[a+bX+cY]=a+bE[X]+cE[Y].\]
+
+<p>No independence assumption is required. For a finite collection,
+$E[\sum_{i=1}^nX_i]=\sum_{i=1}^nE[X_i]$. For an infinite series, the exchange
+of sum and expectation needs another condition: either the terms are
+nonnegative, or $\sum_iE[\lvert X_i\rvert]&lt;\infty$. Finiteness of each term on
+its own is not enough.</p>
+
+<p>For an independent and identically distributed sample with mean $\mu$, the
+sample mean $\bar X_n=\frac1n\sum_{i=1}^nX_i$ satisfies</p>
+
+\[E[\bar X_n]=\frac1n\sum_{i=1}^n\mu=\mu.\]
+
+<p>That is a calculation about the estimator’s center, not a guarantee that a
+finite-sample average will equal $\mu$.</p>
+
+<h3 id="indicators-turn-counts-into-sums">Indicators turn counts into sums</h3>
+
+<p>Let $I_A$ equal 1 when event $A$ occurs and 0 otherwise. Then
+$E[I_A]=P(A)$. If $N=\sum_{i=1}^nI_{A_i}$ counts the events that occur,</p>
+
+\[E[N]=\sum_{i=1}^nP(A_i),\]
+
+<p>even when the events are dependent. This is often the easiest way to find a
+mean without finding the full distribution of $N$. A related identity for a
+nonnegative integer-valued $N$ is</p>
+
+\[E[N]=\sum_{k=1}^{\infty}P(N\ge k).\]
+
+<p>For a computer science example, consider randomized quicksort on $n$ distinct
+keys. Order the keys by rank and let $I_{ij}$ indicate whether ranks $i&lt;j$ are
+ever compared. They are compared exactly when the first pivot chosen from
+their value interval is one of those two keys, so</p>
+
+\[P(I_{ij}=1)=\frac{2}{j-i+1}.\]
+
+<p>The total comparison count is $C=\sum_{i&lt;j}I_{ij}$. Linearity gives</p>
+
+\[\begin{aligned}
+E[C]
+&amp;=\sum_{i&lt;j}\frac{2}{j-i+1}\\
+&amp;=2\sum_{k=2}^{n}\frac{n-k+1}{k}\\
+&amp;=2\left[(n+1)(H_n-1)-(n-1)\right],
+\qquad H_n=\sum_{k=1}^n\frac1k.
+\end{aligned}\]
+
+<p>Thus $E[C]$ is approximately $2n\log n$. The comparison indicators are not
+independent, and the calculation does not need them to be. I like this example
+because the hard global count becomes manageable once the right small events
+are chosen.</p>
+
+<h3 id="moments-of-counts">Moments of counts</h3>
+
+<p>Indicators also give second moments. Since $I_{A_i}^2=I_{A_i}$ and
+$I_{A_i}I_{A_j}=I_{A_i\cap A_j}$,</p>
+
+\[N^2=\sum_iI_{A_i}+2\sum_{i&lt;j}I_{A_i}I_{A_j}.\]
+
+<p>Therefore</p>
+
+\[E[N^2]
+=\sum_iP(A_i)+2\sum_{i&lt;j}P(A_i\cap A_j).\]
+
+<p>Subtracting $E[N]^2$ gives $\operatorname{Var}(N)$. The joint probabilities
+are where dependence enters.</p>
+
+<p>For $N\sim\operatorname{Binomial}(n,p)$, there are $n$ event probabilities
+equal to $p$ and $\binom n2$ independent pairs with joint probability $p^2$.
+Consequently,</p>
+
+\[E[N^2]=np+n(n-1)p^2,
+\qquad
+\operatorname{Var}(N)=np(1-p).\]
+
+<p>This is more informative than memorizing a variance formula without seeing
+which pairwise terms vanish.</p>
+
+<h3 id="variance-covariance-and-products">Variance, covariance, and products</h3>
+
+<p>For $\mu_X=E[X]$ and $\mu_Y=E[Y]$, define</p>
+
+\[\operatorname{Var}(X)=E[(X-\mu_X)^2]=E[X^2]-\mu_X^2\]
+
+<p>and</p>
+
+\[\operatorname{Cov}(X,Y)
+=E[(X-\mu_X)(Y-\mu_Y)]
+=E[XY]-\mu_X\mu_Y.\]
+
+<p>The second-moment identity $E[X^2]=\operatorname{Var}(X)+\mu_X^2$ is often the
+shortest route through a transformed-payoff problem.</p>
+
+<p>For the raw product $XY$, the exact condition for factoring the expectation is</p>
+
+\[E[XY]=E[X]E[Y]
+\quad\Longleftrightarrow\quad
+\operatorname{Cov}(X,Y)=0,\]
+
+<p>provided the moments exist. Independence implies zero covariance and also
+gives the more general factorization
+$E[g(X)h(Y)]=E[g(X)]E[h(Y)]$. Zero covariance does not imply independence.
+For example, if $X\sim N(0,1)$ and $Y=X^2$, then</p>
+
+\[\operatorname{Cov}(X,Y)=E[X^3]-E[X]E[X^2]=0,\]
+
+<p>yet $Y$ is completely determined by $X$.</p>
+
+<p>Variance does not obey the same independence-free sum rule as expectation:</p>
+
+\[\operatorname{Var}\left(\sum_iX_i\right)
+=\sum_i\operatorname{Var}(X_i)
++2\sum_{i&lt;j}\operatorname{Cov}(X_i,X_j).\]
+
+<p>The covariance terms disappear under pairwise independence, but not merely
+because adding variances would be convenient.</p>
+
+<p>When both standard deviations are positive, correlation is</p>
+
+\[\rho_{X,Y}
+=\operatorname{Corr}(X,Y)
+=\frac{\operatorname{Cov}(X,Y)}{\sigma_X\sigma_Y},
+\qquad -1\le\rho_{X,Y}\le1.\]
+
+<p>It measures linear association, not causation or every form of dependence.
+The extremes $\rho=\pm1$ correspond to an almost-sure linear relationship.</p>
+
+<h3 id="conditional-expectation-and-conditional-variance">Conditional expectation and conditional variance</h3>
+
+<p>Conditional expectation uses the conditional distribution. In the continuous
+case,</p>
+
+\[E[X\mid Y=y]=\int_{-\infty}^{\infty}x\,f_{X\mid Y}(x\mid y)\,dx.\]
+
+<p>Writing $E[X\mid Y]$ means the function of $Y$ obtained from this calculation.
+Its expectation recovers the original mean through the tower rule:</p>
+
+\[E\!\left[E[X\mid Y]\right]=E[X].\]
+
+<p>An event probability is the expectation of its indicator, so the same idea
+computes probabilities by conditioning:</p>
+
+\[P(A)=E[P(A\mid Y)].\]
+
+<p>The conditional variance decomposition separates variation within each value
+of $Y$ from variation in the conditional means:</p>
+
+\[\operatorname{Var}(X)
+=E[\operatorname{Var}(X\mid Y)]
++\operatorname{Var}(E[X\mid Y]).\]
+
+<p>For a random sum $S_N=\sum_{i=1}^NX_i$, suppose the $X_i$ are independent and
+identically distributed with mean $\mu$ and variance $\sigma^2$, and $N$ is
+independent of that sequence. Conditioning on $N$ gives</p>
+
+\[E[S_N]=\mu E[N]\]
+
+<p>and</p>
+
+\[\operatorname{Var}(S_N)
+=\sigma^2E[N]+\mu^2\operatorname{Var}(N).\]
+
+<p>The second term is easy to forget. Variation in the number of terms matters
+whenever $\mu\ne0$.</p>
+
+<h3 id="a-stopping-decision-the-best-prize-problem">A stopping decision: the best-prize problem</h3>
+
+<p>Conditioning can evaluate a strategy, not just describe a distribution. In the
+best-prize problem, $n$ distinctly ranked candidates arrive in random order.
+Only relative ranks are observed, and rejected candidates cannot be recalled.
+Reject the first $r-1$ candidates, then choose the first later candidate who is
+the best seen so far.</p>
+
+<p>If the overall best candidate is at position $i\ge r$, this strategy wins only
+when the best of the first $i-1$ candidates was in the rejected group. That
+conditional probability is $(r-1)/(i-1)$. Since the best candidate is equally
+likely to occupy any position,</p>
+
+\[P_r(\text{win})
+=\frac{r-1}{n}\sum_{i=r}^{n}\frac1{i-1},
+\qquad r\ge2.\]
+
+<p>For large $n$, put $x=(r-1)/n$. The sum is approximately $-\log x$, so the win
+probability is approximately $-x\log x$. Its derivative is $-\log x-1$, which
+is zero at $x=1/e$. The limiting rule rejects about $1/e$ of the candidates
+and selects the best with probability $1/e$.</p>
+
+<div class="language-r highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="n">best_fraction</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="nf">exp</span><span class="p">(</span><span class="m">-1</span><span class="p">)</span><span class="w">
+</span><span class="nf">c</span><span class="p">(</span><span class="n">rejected_fraction</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">best_fraction</span><span class="p">,</span><span class="w">
+  </span><span class="n">success_probability</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">-</span><span class="n">best_fraction</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="nf">log</span><span class="p">(</span><span class="n">best_fraction</span><span class="p">))</span><span class="w">
+</span><span class="c1"># rejected_fraction success_probability</span><span class="w">
+</span><span class="c1">#       0.3678794          0.3678794</span><span class="w">
+</span></code></pre></div></div>
+
+<p>The exact finite-$n$ optimum can differ by a position. The limiting result is
+useful because a simple threshold has a measurable success probability rather
+than just an appealing story about patience.</p>
+
+<h3 id="conditional-expectation-is-the-least-squares-predictor">Conditional expectation is the least-squares predictor</h3>
+
+<p>To predict $Y$ from a constant $c$, the mean squared error
+$E[(Y-c)^2]$ is minimized at $c=E[Y]$, with minimum
+$\operatorname{Var}(Y)$. When $X$ is observed, the same argument applied to
+the conditional distribution shows that</p>
+
+\[g^*(X)=E[Y\mid X]\]
+
+<p>minimizes $E[(Y-g(X))^2]$ over all functions $g$ for which the moments exist.
+This is the best predictor under squared-error loss, not under every decision
+loss.</p>
+
+<p>If the predictor must have the form $a+bX$, the optimal coefficients are</p>
+
+\[b^*=\frac{\operatorname{Cov}(X,Y)}{\operatorname{Var}(X)},
+\qquad
+a^*=E[Y]-b^*E[X].\]
+
+<p>The resulting minimum mean squared error is</p>
+
+\[E[(Y-a^*-b^*X)^2]
+=\sigma_Y^2(1-\rho_{X,Y}^2).\]
+
+<p>Best linear and best overall are different claims. They coincide when the
+conditional mean $E[Y\mid X=x]$ is itself linear in $x$, as in the bivariate
+normal model and in the conditional-uniform example below.</p>
+
+<h3 id="moment-generating-functions">Moment-generating functions</h3>
+
+<p>The moment-generating function is</p>
+
+\[M_X(t)=E[e^{tX}]\]
+
+<p>for each $t$ at which that expectation is finite. If it is finite in an open
+interval around $t=0$, derivatives at zero give the moments,</p>
+
+\[M_X^{(k)}(0)=E[X^k],\]
+
+<p>and the function determines the distribution. Independent sums have a simple
+product rule:</p>
+
+\[M_{X+Y}(t)=M_X(t)M_Y(t)
+\qquad\text{when }X\text{ and }Y\text{ are independent}.\]
+
+<p>For $X\sim N(\mu,\sigma^2)$,</p>
+
+\[M_X(t)=\exp\left(\mu t+\frac12\sigma^2t^2\right).\]
+
+<p>Differentiating gives $M_X’(0)=\mu$ and
+$M_X’‘(0)=\mu^2+\sigma^2$. The exponential form also shows why independent
+normal sums remain normal.</p>
+
+<p>An MGF is not the same as the raw-moment integral $E[(X-c)^n]$, and it need not
+exist everywhere. For an exponential random variable with rate $\lambda$, for
+example, $M_X(t)=\lambda/(\lambda-t)$ only for $t&lt;\lambda$. A Cauchy variable
+does not have an MGF on an open interval around zero.</p>
+
+<h3 id="normal-distribution-results-worth-keeping">Normal-distribution results worth keeping</h3>
+
+<p>Linear transformations and independent sums preserve normality:</p>
+
+\[X\sim N(\mu,\sigma^2)
+\quad\Longrightarrow\quad
+a+bX\sim N(a+b\mu,b^2\sigma^2).\]
+
+<p>If $X_1,\ldots,X_n$ are an independent sample from that normal distribution,
+then</p>
+
+\[\bar X\sim N\left(\mu,\frac{\sigma^2}{n}\right),
+\qquad
+\frac{(n-1)S^2}{\sigma^2}\sim\chi^2_{n-1},\]
+
+<p>where $S^2=\frac1{n-1}\sum_i(X_i-\bar X)^2$. In addition, $\bar X$ and $S^2$
+are independent. The unbiasedness $E[S^2]=\sigma^2$ holds for an independent
+sample with finite variance without the normal assumption; the independence
+and chi-squared distribution are normal-specific.</p>
+
+<p>Jointly normal variables are determined by their means and covariances. Within
+that joint model, zero covariance does imply independence. Marginal normality
+alone is not enough for that conclusion.</p>
+
+<h3 id="a-general-definition">A general definition</h3>
+
+<p>If $F$ is the CDF of $X$, the Stieltjes-integral notation</p>
+
+\[E[g(X)]=\int_{-\infty}^{\infty}g(x)\,dF(x)\]
+
+<p>covers discrete, continuous, and mixed distributions with one expression. It
+reduces to a sum at point masses and to $g(x)f(x)dx$ where a density exists.
+For a finite expectation, the positive and negative parts must have finite
+integrals. I use the sum or density formula for computation, but the CDF form
+keeps the assumptions visible.</p>
+
+<h2 id="a-decision-workflow">A decision workflow</h2>
+
+<ol>
+  <li>Define the total payoff. Include guaranteed salary, sunk or recurring costs,
+and losses on the same scale before comparing options.</li>
+  <li>Specify the outcomes and their distribution. Check the support, require
+probabilities to sum to one, and write down every modeling shortcut.</li>
+  <li>Calculate $E[X]$ and $\operatorname{Var}(X)$. Use linearity or conditioning
+to simplify the work instead of forcing a distribution onto the payoff.</li>
+  <li>Add covariance terms for sums whose components may be dependent. Do not
+invent a joint model when only marginal distributions are supplied.</li>
+  <li>Compare expected values alongside spread, downside outcomes, and any
+constraints that expectation does not represent.</li>
+  <li>Check the result with an independent algebraic route, numerical integration,
+or simulation. Report a standard error for a simulated estimate.</li>
+</ol>
+
+<h2 id="implementation-notes">Implementation notes</h2>
+
+<p>The <a href="/assets/code/expected-value-is-a-decision-tool.R">base-R script used for this page</a>
+reproduces every reported numerical result and all three figures. It uses
+fixed seeds, checks the exact answers with <code class="language-plaintext highlighter-rouge">stopifnot</code>, and needs no external
+helper files or extra R packages. I ran it with R 4.6.1.</p>
+
+<p>The implementation order matters. Algebra supplies the exact answer.
+<code class="language-plaintext highlighter-rouge">integrate</code> supplies an independent numerical check for a one-dimensional
+density. Simulation checks a stochastic model and gives sampling error, but it
+cannot prove that the model or derivation is right.</p>
+
+<h2 id="worked-examples">Worked examples</h2>
+
+<h3 id="1-normal-moments-and-a-linear-transformation">1. Normal moments and a linear transformation</h3>
+
+<p>Let $X\sim N(1,5)$, where the second parameter is variance. To find
+$E[(2+X)^2]$, expand the square or use the second-moment identity:</p>
+
+\[E[(2+X)^2]
+=\operatorname{Var}(2+X)+(E[2+X])^2
+=5+3^2=14.\]
+
+<p>For the second calculation, linearity of expectation gives
+$E[4+3X]=7$, while</p>
+
+\[\operatorname{Var}(4+3X)=3^2\operatorname{Var}(X)=9(5)=45.\]
+
+<p>The constant 4 shifts the mean but has no effect on variance. The transformed
+variable is therefore $N(7,45)$.</p>
+
+<div class="language-r highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="n">normal_moment</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="k">function</span><span class="p">(</span><span class="n">n</span><span class="p">,</span><span class="w"> </span><span class="n">c</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">0</span><span class="p">,</span><span class="w"> </span><span class="n">mean</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">1</span><span class="p">,</span><span class="w"> </span><span class="n">variance</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">5</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w">
+  </span><span class="n">stopifnot</span><span class="p">(</span><span class="nf">length</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="m">1</span><span class="p">,</span><span class="w"> </span><span class="nf">is.finite</span><span class="p">(</span><span class="n">n</span><span class="p">),</span><span class="w"> </span><span class="n">n</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="m">0</span><span class="p">,</span><span class="w"> </span><span class="n">n</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="nf">floor</span><span class="p">(</span><span class="n">n</span><span class="p">),</span><span class="w">
+            </span><span class="nf">is.finite</span><span class="p">(</span><span class="n">c</span><span class="p">),</span><span class="w"> </span><span class="nf">is.finite</span><span class="p">(</span><span class="n">mean</span><span class="p">),</span><span class="w"> </span><span class="nf">is.finite</span><span class="p">(</span><span class="n">variance</span><span class="p">),</span><span class="w"> </span><span class="n">variance</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="m">0</span><span class="p">)</span><span class="w">
+  </span><span class="n">integrate</span><span class="p">(</span><span class="w">
+    </span><span class="k">function</span><span class="p">(</span><span class="n">x</span><span class="p">)</span><span class="w"> </span><span class="p">(</span><span class="n">x</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">c</span><span class="p">)</span><span class="o">^</span><span class="n">n</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">dnorm</span><span class="p">(</span><span class="n">x</span><span class="p">,</span><span class="w"> </span><span class="n">mean</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">mean</span><span class="p">,</span><span class="w"> </span><span class="n">sd</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nf">sqrt</span><span class="p">(</span><span class="n">variance</span><span class="p">)),</span><span class="w">
+    </span><span class="n">lower</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">-</span><span class="kc">Inf</span><span class="p">,</span><span class="w"> </span><span class="n">upper</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">Inf</span><span class="w">
+  </span><span class="p">)</span><span class="o">$</span><span class="n">value</span><span class="w">
+</span><span class="p">}</span><span class="w">
+
+</span><span class="n">normal_variance</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="k">function</span><span class="p">(</span><span class="n">mean</span><span class="p">,</span><span class="w"> </span><span class="n">variance</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w">
+  </span><span class="n">normal_moment</span><span class="p">(</span><span class="n">n</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">2</span><span class="p">,</span><span class="w"> </span><span class="n">c</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">mean</span><span class="p">,</span><span class="w"> </span><span class="n">mean</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">mean</span><span class="p">,</span><span class="w"> </span><span class="n">variance</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">variance</span><span class="p">)</span><span class="w">
+</span><span class="p">}</span><span class="w">
+
+</span><span class="n">expected_2_plus_x_squared</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">normal_moment</span><span class="p">(</span><span class="m">2</span><span class="p">,</span><span class="w"> </span><span class="n">c</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">-2</span><span class="p">)</span><span class="w">
+</span><span class="n">var_4_plus_3x</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="m">9</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">normal_variance</span><span class="p">(</span><span class="n">mean</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">1</span><span class="p">,</span><span class="w"> </span><span class="n">variance</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">5</span><span class="p">)</span><span class="w">
+</span><span class="n">direct_variance_check</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">normal_variance</span><span class="p">(</span><span class="n">mean</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">7</span><span class="p">,</span><span class="w"> </span><span class="n">variance</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">45</span><span class="p">)</span><span class="w">
+
+</span><span class="nf">c</span><span class="p">(</span><span class="n">`E[(2 + X)^2]`</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">expected_2_plus_x_squared</span><span class="p">,</span><span class="w">
+  </span><span class="n">`Var(4 + 3X)`</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">var_4_plus_3x</span><span class="p">,</span><span class="w">
+  </span><span class="n">`Direct check`</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">direct_variance_check</span><span class="p">)</span><span class="w">
+</span><span class="c1"># E[(2 + X)^2]  Var(4 + 3X) Direct check</span><span class="w">
+</span><span class="c1">#           14           45           45</span><span class="w">
+</span></code></pre></div></div>
+
+<p>The earlier calculation reached 45 using an unrelated $N(4,3)$ distribution
+and multiplying its variance by 5. That number was right by accident. Using
+the transformation rule and checking against $N(7,45)$ fixes the reasoning.</p>
+
+<h3 id="2-expected-taxi-distance-on-a-rectangular-road-network">2. Expected taxi distance on a rectangular road network</h3>
+
+<p>An accident location $(X,Y)$ is uniform on a square of side 3 centered at a
+hospital. Travel distance follows the rectangular roads, so
+$D=\lvert X\rvert+\lvert Y\rvert$. Each coordinate is uniform on
+$[-1.5,1.5]$, hence</p>
+
+\[E[\lvert X\rvert]
+=\int_{-1.5}^{1.5}\lvert x\rvert\frac13\,dx
+=0.75.\]
+
+<p>The same calculation holds for $Y$, so $E[D]=1.5$ miles. The joint density is
+used to obtain the marginals; independence is not needed for the expectation
+of the sum.</p>
+
+<p>The coordinates are independent for a uniform point on this square. Also,
+$\lvert X\rvert$ and $\lvert Y\rvert$ are uniform on $[0,1.5]$, so</p>
+
+\[\operatorname{Var}(D)
+=2\left(\frac{1.5^2}{12}\right)=0.375.\]
+
+<p>That variance lets me attach a standard error to a simulated mean.</p>
+
+<div class="language-r highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="n">taxiCab</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="k">function</span><span class="p">(</span><span class="n">side</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">3</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w">
+  </span><span class="n">stopifnot</span><span class="p">(</span><span class="nf">length</span><span class="p">(</span><span class="n">side</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="m">1</span><span class="p">,</span><span class="w"> </span><span class="nf">is.finite</span><span class="p">(</span><span class="n">side</span><span class="p">),</span><span class="w"> </span><span class="n">side</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="m">0</span><span class="p">)</span><span class="w">
+  </span><span class="n">half_side</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">side</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="m">2</span><span class="w">
+  </span><span class="n">expected_abs_x</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">integrate</span><span class="p">(</span><span class="w">
+    </span><span class="k">function</span><span class="p">(</span><span class="n">x</span><span class="p">)</span><span class="w"> </span><span class="nf">abs</span><span class="p">(</span><span class="n">x</span><span class="p">)</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="p">(</span><span class="m">2</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">half_side</span><span class="p">),</span><span class="w">
+    </span><span class="n">lower</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="o">-</span><span class="n">half_side</span><span class="p">,</span><span class="w"> </span><span class="n">upper</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">half_side</span><span class="w">
+  </span><span class="p">)</span><span class="o">$</span><span class="n">value</span><span class="w">
+  </span><span class="m">2</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">expected_abs_x</span><span class="w">
+</span><span class="p">}</span><span class="w">
+
+</span><span class="n">expected_taxi_distance</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">taxiCab</span><span class="p">(</span><span class="m">3</span><span class="p">)</span><span class="w">
+</span><span class="n">set.seed</span><span class="p">(</span><span class="m">631</span><span class="p">)</span><span class="w">
+</span><span class="n">n</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="m">100000</span><span class="w">
+</span><span class="n">x_taxi</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">runif</span><span class="p">(</span><span class="n">n</span><span class="p">,</span><span class="w"> </span><span class="n">min</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">-1.5</span><span class="p">,</span><span class="w"> </span><span class="n">max</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">1.5</span><span class="p">)</span><span class="w">
+</span><span class="n">y_taxi</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">runif</span><span class="p">(</span><span class="n">n</span><span class="p">,</span><span class="w"> </span><span class="n">min</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">-1.5</span><span class="p">,</span><span class="w"> </span><span class="n">max</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">1.5</span><span class="p">)</span><span class="w">
+</span><span class="n">distance</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="nf">abs</span><span class="p">(</span><span class="n">x_taxi</span><span class="p">)</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="nf">abs</span><span class="p">(</span><span class="n">y_taxi</span><span class="p">)</span><span class="w">
+</span><span class="n">taxi_mean</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">mean</span><span class="p">(</span><span class="n">distance</span><span class="p">)</span><span class="w">
+</span><span class="n">taxi_se</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">sd</span><span class="p">(</span><span class="n">distance</span><span class="p">)</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="nf">sqrt</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w">
+</span><span class="n">taxi_ci</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">taxi_mean</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="nf">c</span><span class="p">(</span><span class="m">-1</span><span class="p">,</span><span class="w"> </span><span class="m">1</span><span class="p">)</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="m">1.96</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">taxi_se</span><span class="w">
+
+</span><span class="nf">c</span><span class="p">(</span><span class="n">exact</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">expected_taxi_distance</span><span class="p">,</span><span class="w"> </span><span class="n">simulated</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">taxi_mean</span><span class="p">,</span><span class="w">
+  </span><span class="n">monte_carlo_se</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">taxi_se</span><span class="p">,</span><span class="w"> </span><span class="n">interval</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">taxi_ci</span><span class="p">)</span><span class="w">
+</span><span class="c1">#       exact   simulated monte_carlo_se   interval1   interval2</span><span class="w">
+</span><span class="c1">#   1.5000000   1.4989739   0.0019376   1.4951761   1.5027716</span><span class="w">
+</span></code></pre></div></div>
+
+<h3 id="3-compare-two-job-options-with-mean-and-spread">3. Compare two job options with mean and spread</h3>
+
+<p>Job A places 10,000 dollars in an investment. The investment gains 1,000 with
+probability 0.4, breaks even with probability 0.1, and loses 600 with
+probability 0.5. Job B offers 5,000 more salary and invests 3,000, with a
+1,000 gain at probability 0.8 and a 500 loss at probability 0.2.</p>
+
+<p>The total outcomes, not just the investment gains, are:</p>
+
+<p><em>Table 1. The salary difference belongs to Job B’s total. Variance and standard
+deviation describe each option separately; no joint distribution is assumed.</em></p>
+
+<div class="table-scroll" role="region" tabindex="0" aria-label="Job option outcomes and moments">
+
+  <table>
+    <thead>
+      <tr>
+        <th>Option</th>
+        <th>Total outcomes with probabilities</th>
+        <th style="text-align: right">Expected value (dollars)</th>
+        <th style="text-align: right">Variance</th>
+        <th style="text-align: right">SD (dollars)</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>A</td>
+        <td>11,000 (0.4); 10,000 (0.1); 9,400 (0.5)</td>
+        <td style="text-align: right">10,100</td>
+        <td style="text-align: right">570,000</td>
+        <td style="text-align: right">754.98</td>
+      </tr>
+      <tr>
+        <td>B</td>
+        <td>9,000 (0.8); 7,500 (0.2), including extra salary</td>
+        <td style="text-align: right">8,700</td>
+        <td style="text-align: right">360,000</td>
+        <td style="text-align: right">600.00</td>
+      </tr>
+    </tbody>
+  </table>
+
+</div>
+
+<p>The expectation calculations are</p>
+
+\[E[A]=0.4(11000)+0.1(10000)+0.5(9400)=10100\]
+
+<p>and</p>
+
+\[E[B]=5000+0.8(4000)+0.2(2500)=8700.\]
+
+<p>Therefore $E[A-B]=E[A]-E[B]=1400$. This difference does not require
+independence. By contrast, $\operatorname{Var}(A-B)$ would require covariance
+information that the two marginal descriptions do not supply. Since these are
+alternative jobs rather than two simultaneous investments, I would report the
+individual spreads instead of inventing that joint model.</p>
+
+<div class="language-r highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="n">discrete_moments</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="k">function</span><span class="p">(</span><span class="n">values</span><span class="p">,</span><span class="w"> </span><span class="n">probabilities</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w">
+  </span><span class="n">stopifnot</span><span class="p">(</span><span class="nf">length</span><span class="p">(</span><span class="n">values</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="nf">length</span><span class="p">(</span><span class="n">probabilities</span><span class="p">),</span><span class="w"> </span><span class="nf">length</span><span class="p">(</span><span class="n">values</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="m">0</span><span class="p">,</span><span class="w">
+            </span><span class="nf">all</span><span class="p">(</span><span class="nf">is.finite</span><span class="p">(</span><span class="n">values</span><span class="p">)),</span><span class="w"> </span><span class="nf">all</span><span class="p">(</span><span class="nf">is.finite</span><span class="p">(</span><span class="n">probabilities</span><span class="p">)),</span><span class="w">
+            </span><span class="nf">all</span><span class="p">(</span><span class="n">probabilities</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="m">0</span><span class="p">),</span><span class="w"> </span><span class="nf">abs</span><span class="p">(</span><span class="nf">sum</span><span class="p">(</span><span class="n">probabilities</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="m">1</span><span class="p">)</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="m">1e-12</span><span class="p">)</span><span class="w">
+  </span><span class="n">mu</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="nf">sum</span><span class="p">(</span><span class="n">values</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">probabilities</span><span class="p">)</span><span class="w">
+  </span><span class="n">variance</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="nf">sum</span><span class="p">((</span><span class="n">values</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">mu</span><span class="p">)</span><span class="o">^</span><span class="m">2</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">probabilities</span><span class="p">)</span><span class="w">
+  </span><span class="nf">c</span><span class="p">(</span><span class="n">mean</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">mu</span><span class="p">,</span><span class="w"> </span><span class="n">variance</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">variance</span><span class="p">,</span><span class="w"> </span><span class="n">sd</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nf">sqrt</span><span class="p">(</span><span class="n">variance</span><span class="p">))</span><span class="w">
+</span><span class="p">}</span><span class="w">
+
+</span><span class="n">a</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">discrete_moments</span><span class="p">(</span><span class="nf">c</span><span class="p">(</span><span class="m">11000</span><span class="p">,</span><span class="w"> </span><span class="m">10000</span><span class="p">,</span><span class="w"> </span><span class="m">9400</span><span class="p">),</span><span class="w"> </span><span class="nf">c</span><span class="p">(</span><span class="m">0.4</span><span class="p">,</span><span class="w"> </span><span class="m">0.1</span><span class="p">,</span><span class="w"> </span><span class="m">0.5</span><span class="p">))</span><span class="w">
+</span><span class="n">b_investment</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">discrete_moments</span><span class="p">(</span><span class="nf">c</span><span class="p">(</span><span class="m">4000</span><span class="p">,</span><span class="w"> </span><span class="m">2500</span><span class="p">),</span><span class="w"> </span><span class="nf">c</span><span class="p">(</span><span class="m">0.8</span><span class="p">,</span><span class="w"> </span><span class="m">0.2</span><span class="p">))</span><span class="w">
+</span><span class="n">b_total</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">b_investment</span><span class="w">
+</span><span class="n">b_total</span><span class="p">[[</span><span class="s2">"mean"</span><span class="p">]]</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">b_total</span><span class="p">[[</span><span class="s2">"mean"</span><span class="p">]]</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="m">5000</span><span class="w">
+
+</span><span class="nf">list</span><span class="p">(</span><span class="n">a</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">a</span><span class="p">,</span><span class="w"> </span><span class="n">b_investment</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">b_investment</span><span class="p">,</span><span class="w"> </span><span class="n">b_total</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">b_total</span><span class="p">,</span><span class="w">
+     </span><span class="n">difference_a_minus_b</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">a</span><span class="p">[[</span><span class="s2">"mean"</span><span class="p">]]</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">b_total</span><span class="p">[[</span><span class="s2">"mean"</span><span class="p">]])</span><span class="w">
+</span><span class="c1"># $a</span><span class="w">
+</span><span class="c1">#    mean variance       sd</span><span class="w">
+</span><span class="c1">#   10100   570000 754.9834</span><span class="w">
+</span><span class="c1">#</span><span class="w">
+</span><span class="c1"># $b_investment</span><span class="w">
+</span><span class="c1"># mean variance     sd</span><span class="w">
+</span><span class="c1"># 3700   360000    600</span><span class="w">
+</span><span class="c1">#</span><span class="w">
+</span><span class="c1"># $b_total</span><span class="w">
+</span><span class="c1"># mean variance     sd</span><span class="w">
+</span><span class="c1"># 8700   360000    600</span><span class="w">
+</span><span class="c1">#</span><span class="w">
+</span><span class="c1"># $difference_a_minus_b</span><span class="w">
+</span><span class="c1"># [1] 1400</span><span class="w">
+</span></code></pre></div></div>
+
+<figure>
+  <img src="/assets/images/expectation/job-options-expected-value.png" width="1200" height="800" loading="lazy" alt="Outcome points and expected values for two job options. Job A has expected value 10,100 dollars and Job B 8,700 dollars. Job A's one-standard-deviation bar is wider." />
+  <figcaption>Job A has the higher expected total by 1,400 dollars. Job B has
+  the smaller standard deviation. The bars show one standard deviation on
+  either side of each mean; they are not confidence intervals or hard bounds
+  on the outcomes.</figcaption>
+</figure>
+
+<p>I would read this as a higher expected payoff for A with more dispersion, not
+as proof that A is right for every person. A utility function or a constraint
+on the low outcomes could change the decision.</p>
+
+<h3 id="4-parking-cost-with-the-assumptions-made-explicit">4. Parking cost, with the assumptions made explicit</h3>
+
+<p>A citation costs 40 dollars, legal parking costs 3 dollars per hour, and the
+time between an attendant’s visits is described as uniform with mean 6 hours.
+That description alone does not determine the interval endpoints. It also
+describes inter-visit time rather than the residual wait when a driver happens
+to arrive.</p>
+
+<p>For a calculable baseline, I explicitly assume that the lower endpoint is zero
+and that the wait at arrival is $T\sim\operatorname{Uniform}(0,12)$. The upper
+endpoint follows because $(0+b)/2=6$ gives $b=12$. The earlier interval
+$[1,6]$ has mean 3.5, so it is inconsistent with the stated mean.</p>
+
+<p>For $0\le h\le12$, the probability of a visit within $h$ hours is</p>
+
+\[P(T\le h)=\frac{h}{12}.\]
+
+<p>Under a one-citation model with no other penalties, illegal parking has
+expected cost $40P(T\le h)$. It does not include the legal hourly fee. Legal
+parking costs $3h$ with certainty. At $h=5$,</p>
+
+\[P(T\le5)=\frac5{12}\approx0.416667,\]
+
+\[E[C_{\text{illegal}}]=40\frac5{12}=16.6667,
+\qquad
+C_{\text{legal}}=3(5)=15.\]
+
+<p>Legal parking has the lower expected cost by about 1.67 dollars under these
+assumptions. The margin is small, and a real citation may carry consequences
+that this cash-only model omits.</p>
+
+<div class="language-r highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="n">parking_costs</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="k">function</span><span class="p">(</span><span class="n">hours</span><span class="p">,</span><span class="w"> </span><span class="n">hourly_cost</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">3</span><span class="p">,</span><span class="w"> </span><span class="n">citation_cost</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">40</span><span class="p">,</span><span class="w">
+                          </span><span class="n">mean_visit_time</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">6</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w">
+  </span><span class="n">stopifnot</span><span class="p">(</span><span class="nf">length</span><span class="p">(</span><span class="n">hours</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="m">1</span><span class="p">,</span><span class="w"> </span><span class="nf">is.finite</span><span class="p">(</span><span class="n">hours</span><span class="p">),</span><span class="w"> </span><span class="n">hours</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="m">0</span><span class="p">,</span><span class="w">
+            </span><span class="nf">is.finite</span><span class="p">(</span><span class="n">hourly_cost</span><span class="p">),</span><span class="w"> </span><span class="n">hourly_cost</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="m">0</span><span class="p">,</span><span class="w">
+            </span><span class="nf">is.finite</span><span class="p">(</span><span class="n">citation_cost</span><span class="p">),</span><span class="w"> </span><span class="n">citation_cost</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="m">0</span><span class="p">,</span><span class="w">
+            </span><span class="nf">is.finite</span><span class="p">(</span><span class="n">mean_visit_time</span><span class="p">),</span><span class="w"> </span><span class="n">mean_visit_time</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="m">0</span><span class="p">)</span><span class="w">
+  </span><span class="n">probability</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">punif</span><span class="p">(</span><span class="n">hours</span><span class="p">,</span><span class="w"> </span><span class="n">min</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">0</span><span class="p">,</span><span class="w"> </span><span class="n">max</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">2</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">mean_visit_time</span><span class="p">)</span><span class="w">
+  </span><span class="n">illegal</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">citation_cost</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">probability</span><span class="w">
+  </span><span class="n">legal</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">hourly_cost</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">hours</span><span class="w">
+  </span><span class="nf">c</span><span class="p">(</span><span class="n">citation_probability</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">probability</span><span class="p">,</span><span class="w">
+    </span><span class="n">illegal_expected_cost</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">illegal</span><span class="p">,</span><span class="w">
+    </span><span class="n">legal_cost</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">legal</span><span class="p">,</span><span class="w">
+    </span><span class="n">expected_saving_if_legal</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">illegal</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">legal</span><span class="p">)</span><span class="w">
+</span><span class="p">}</span><span class="w">
+
+</span><span class="n">parking_costs</span><span class="p">(</span><span class="n">hours</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">5</span><span class="p">)</span><span class="w">
+</span><span class="c1"># citation_probability    illegal_expected_cost</span><span class="w">
+</span><span class="c1">#            0.41666667             16.66666667</span><span class="w">
+</span><span class="c1">#              legal_cost expected_saving_if_legal</span><span class="w">
+</span><span class="c1">#            15.00000000              1.66666667</span><span class="w">
+</span></code></pre></div></div>
+
+<figure>
+  <img src="/assets/images/expectation/parking-expected-cost.png" width="1200" height="1000" loading="lazy" alt="Two panels. Citation probability rises linearly from zero at zero hours to one at 12 hours. Expected illegal cost is 16.67 dollars at five hours, compared with 15 dollars for legal parking." />
+  <figcaption>The top panel uses the explicit Uniform(0,12) waiting-time
+  model. The bottom panel compares expected illegal cost with certain legal
+  cost. At five hours, legal parking is cheaper in expectation by about 1.67
+  dollars.</figcaption>
+</figure>
+
+<p>For $0&lt;h\le12$ and the stated prices, expected illegal cost rises at rate
+$40/12=3.3333$ dollars per hour while legal cost rises at rate 3. That does
+not make the model universally correct. It only describes this zero-endpoint,
+one-citation baseline.</p>
+
+<h3 id="5-conditional-uniforms-one-model-several-checks">5. Conditional uniforms: one model, several checks</h3>
+
+<p>Let $Y\sim\operatorname{Uniform}(0,1)$ and
+$X\mid Y=y\sim\operatorname{Uniform}(0,y)$. This small model gives a useful
+check on the tower rule, conditional variance, covariance, marginal
+distributions, and prediction.</p>
+
+<p>The conditional mean and variance of a Uniform(0,$y$) variable are $y/2$ and
+$y^2/12$. Thus</p>
+
+\[E[X]=E[E[X\mid Y]]=E[Y/2]=\frac14.\]
+
+<p>For variance,</p>
+
+\[\begin{aligned}
+\operatorname{Var}(X)
+&amp;=E[Y^2/12]+\operatorname{Var}(Y/2)\\
+&amp;=\frac1{36}+\frac1{48}
+=\frac7{144}.
+\end{aligned}\]
+
+<p>For covariance, first take the expectation conditional on $Y$:</p>
+
+\[E[XY]
+=E[Y E[X\mid Y]]
+=E[Y^2/2]=\frac16.\]
+
+<p>Therefore</p>
+
+\[\operatorname{Cov}(X,Y)
+=\frac16-\frac14\frac12
+=\frac1{24},\]
+
+<p>and, since $\operatorname{Var}(Y)=1/12$,</p>
+
+\[\operatorname{Corr}(X,Y)
+=\frac{1/24}{\sqrt{(7/144)(1/12)}}
+=\sqrt{\frac37}
+\approx0.654654.\]
+
+<p>The marginal CDF requires a split at $y=x$. For $0&lt;x&lt;1$,</p>
+
+\[\begin{aligned}
+F_X(x)
+&amp;=\int_0^1P(X\le x\mid Y=y)\,dy\\
+&amp;=\int_0^x1\,dy+\int_x^1\frac{x}{y}\,dy\\
+&amp;=x(1-\log x).
+\end{aligned}\]
+
+<p>Differentiation gives the marginal density</p>
+
+\[f_X(x)=-\log x,\qquad0&lt;x&lt;1.\]
+
+<p>The density is unbounded near zero but integrable. Finally,
+$E[X\mid Y]=Y/2$ is already linear, so it is both the best predictor and the
+best linear predictor under squared-error loss. The best-linear formula gives
+the same answer:</p>
+
+\[b^*=\frac{1/24}{1/12}=\frac12,
+\qquad a^*=\frac14-\frac12\frac12=0.\]
+
+<p>Its mean squared prediction error is $E[\operatorname{Var}(X\mid Y)]=1/36$.</p>
+
+<div class="language-r highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="n">conditional_cdf</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="k">function</span><span class="p">(</span><span class="n">x</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w">
+  </span><span class="n">ifelse</span><span class="p">(</span><span class="n">x</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="m">0</span><span class="p">,</span><span class="w"> </span><span class="m">0</span><span class="p">,</span><span class="w"> </span><span class="n">ifelse</span><span class="p">(</span><span class="n">x</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="m">1</span><span class="p">,</span><span class="w"> </span><span class="m">1</span><span class="p">,</span><span class="w"> </span><span class="n">x</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="p">(</span><span class="m">1</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="nf">log</span><span class="p">(</span><span class="n">x</span><span class="p">))))</span><span class="w">
+</span><span class="p">}</span><span class="w">
+
+</span><span class="n">set.seed</span><span class="p">(</span><span class="m">633</span><span class="p">)</span><span class="w">
+</span><span class="n">n</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="m">100000</span><span class="w">
+</span><span class="n">y</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">runif</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w">
+</span><span class="n">x</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">y</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">runif</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w">
+</span><span class="n">conditional_observed</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="nf">c</span><span class="p">(</span><span class="n">mean</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">mean</span><span class="p">(</span><span class="n">x</span><span class="p">),</span><span class="w"> </span><span class="n">variance</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">var</span><span class="p">(</span><span class="n">x</span><span class="p">),</span><span class="w">
+                          </span><span class="n">covariance</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">cov</span><span class="p">(</span><span class="n">x</span><span class="p">,</span><span class="w"> </span><span class="n">y</span><span class="p">),</span><span class="w"> </span><span class="n">correlation</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">cor</span><span class="p">(</span><span class="n">x</span><span class="p">,</span><span class="w"> </span><span class="n">y</span><span class="p">))</span><span class="w">
+</span><span class="n">conditional_theory</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="nf">c</span><span class="p">(</span><span class="n">mean</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">1</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="m">4</span><span class="p">,</span><span class="w"> </span><span class="n">variance</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">7</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="m">144</span><span class="p">,</span><span class="w">
+                        </span><span class="n">covariance</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">1</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="m">24</span><span class="p">,</span><span class="w"> </span><span class="n">correlation</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nf">sqrt</span><span class="p">(</span><span class="m">3</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="m">7</span><span class="p">))</span><span class="w">
+</span><span class="n">empirical_cdf</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">ecdf</span><span class="p">(</span><span class="n">x</span><span class="p">)</span><span class="w">
+</span><span class="n">grid</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">seq</span><span class="p">(</span><span class="m">0</span><span class="p">,</span><span class="w"> </span><span class="m">1</span><span class="p">,</span><span class="w"> </span><span class="n">length.out</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">1001</span><span class="p">)</span><span class="w">
+</span><span class="n">max_cdf_error</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="nf">max</span><span class="p">(</span><span class="nf">abs</span><span class="p">(</span><span class="n">empirical_cdf</span><span class="p">(</span><span class="n">grid</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">conditional_cdf</span><span class="p">(</span><span class="n">grid</span><span class="p">)))</span><span class="w">
+
+</span><span class="nf">list</span><span class="p">(</span><span class="n">observed</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">conditional_observed</span><span class="p">,</span><span class="w"> </span><span class="n">exact</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">conditional_theory</span><span class="p">,</span><span class="w">
+     </span><span class="n">mean_standard_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">sd</span><span class="p">(</span><span class="n">x</span><span class="p">)</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="nf">sqrt</span><span class="p">(</span><span class="n">n</span><span class="p">),</span><span class="w">
+     </span><span class="n">max_cdf_error</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">max_cdf_error</span><span class="p">)</span><span class="w">
+</span><span class="c1"># $observed</span><span class="w">
+</span><span class="c1">#        mean    variance   covariance correlation</span><span class="w">
+</span><span class="c1"># 0.249642016 0.048509715 0.041662007 0.655980245</span><span class="w">
+</span><span class="c1">#</span><span class="w">
+</span><span class="c1"># $exact</span><span class="w">
+</span><span class="c1">#        mean    variance   covariance correlation</span><span class="w">
+</span><span class="c1"># 0.250000000 0.048611111 0.041666667 0.654653671</span><span class="w">
+</span><span class="c1">#</span><span class="w">
+</span><span class="c1"># $mean_standard_error</span><span class="w">
+</span><span class="c1"># [1] 0.0006964892</span><span class="w">
+</span><span class="c1">#</span><span class="w">
+</span><span class="c1"># $max_cdf_error</span><span class="w">
+</span><span class="c1"># [1] 0.002958189</span><span class="w">
+</span></code></pre></div></div>
+
+<figure>
+  <img src="/assets/images/expectation/conditional-uniform-check.png" width="1200" height="1000" loading="lazy" alt="Two panels. The empirical and exact CDFs nearly overlap. A scatterplot of simulated Y and X values lies below the support boundary X equals Y, with the conditional mean line X equals Y over 2." />
+  <figcaption>The empirical CDF follows $x(1-\log x)$, with maximum grid
+  difference 0.002958 in this seeded run. The lower panel shows why the
+  conditional mean is $Y/2$ and why $X$ cannot exceed $Y$. The lines are exact
+  results, not fitted regressions.</figcaption>
+</figure>
+
+<h2 id="validation">Validation</h2>
+
+<p>The exact calculations are checked in the script with <code class="language-plaintext highlighter-rouge">stopifnot</code>. The normal
+moment is checked both by transformation algebra and numerical integration.
+The job outcomes are checked from their probability tables, and the parking
+answers are checked against $5/12$, $50/3$, and 15.</p>
+
+<p>For an independent simulation sample $W_1,\ldots,W_n$ with finite variance,</p>
+
+\[\operatorname{SE}(\bar W)=\frac{\operatorname{sd}(W)}{\sqrt n}.\]
+
+<p><em>Table 2. The taxi simulation uses 100,000 draws and seed 631. The approximate
+95% interval is the simulated mean plus or minus 1.96 estimated standard
+errors. It contains the exact value and is not a hard error bound.</em></p>
+
+<div class="table-scroll" role="region" tabindex="0" aria-label="Taxi simulation validation">
+
+  <table>
+    <thead>
+      <tr>
+        <th>Quantity</th>
+        <th style="text-align: right">Exact</th>
+        <th style="text-align: right">Simulated / estimated</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Mean distance (miles)</td>
+        <td style="text-align: right">1.500000</td>
+        <td style="text-align: right">1.498974</td>
+      </tr>
+      <tr>
+        <td>Standard error of the mean</td>
+        <td style="text-align: right">$\sqrt{0.375/100000}=0.001936$</td>
+        <td style="text-align: right">0.001938</td>
+      </tr>
+      <tr>
+        <td>Approximate 95% interval</td>
+        <td style="text-align: right">—</td>
+        <td style="text-align: right">[1.495176, 1.502772]</td>
+      </tr>
+    </tbody>
+  </table>
+
+</div>
+
+<p><em>Table 3. The conditional-uniform simulation uses 100,000 draws and seed 633.
+Sample moments estimate their exact counterparts; they are not expected to be
+identical in a finite run.</em></p>
+
+<div class="table-scroll" role="region" tabindex="0" aria-label="Conditional uniform validation">
+
+  <table>
+    <thead>
+      <tr>
+        <th>Quantity</th>
+        <th style="text-align: right">Exact</th>
+        <th style="text-align: right">Simulated</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>$E[X]$</td>
+        <td style="text-align: right">0.250000</td>
+        <td style="text-align: right">0.249642</td>
+      </tr>
+      <tr>
+        <td>$\operatorname{Var}(X)$</td>
+        <td style="text-align: right">0.048611</td>
+        <td style="text-align: right">0.048510</td>
+      </tr>
+      <tr>
+        <td>$\operatorname{Cov}(X,Y)$</td>
+        <td style="text-align: right">0.041667</td>
+        <td style="text-align: right">0.041662</td>
+      </tr>
+      <tr>
+        <td>$\operatorname{Corr}(X,Y)$</td>
+        <td style="text-align: right">0.654654</td>
+        <td style="text-align: right">0.655980</td>
+      </tr>
+    </tbody>
+  </table>
+
+</div>
+
+<p>The estimated standard error for the conditional mean is 0.000696. The maximum
+absolute difference between the empirical and exact CDFs on the 1,001-point
+grid is 0.002958. That grid difference is a diagnostic, not a formal
+Kolmogorov-Smirnov test.</p>
+
+<p>All three figures were generated by the same script and inspected after the
+run. Fixed seeds make these numerical checks repeatable; they do not remove
+Monte Carlo uncertainty.</p>
+
+<h2 id="error-uncertainty-and-trade-offs">Error, uncertainty, and trade-offs</h2>
+
+<p>Monte Carlo error normally decreases like $1/\sqrt n$ for an independent-sample
+average. Ten times the precision requires about 100 times as many draws. A
+long decimal from one run is not the same as an exact expectation. The
+<a href="/lessons/simulating-from-any-distribution/">simulation lesson</a> develops that
+point and compares ways to reduce the variance of an estimator.</p>
+
+<p>Numerical integration has a different error source. R’s <code class="language-plaintext highlighter-rouge">integrate</code> approximates
+an integral and reports an estimated absolute error, while infinite limits
+require an adaptive approximation rather than a literal infinite grid. I use
+it as a check against algebra, not as a replacement for a support or existence
+argument.</p>
+
+<p>Expected value is a linear score. It need not reflect a person’s dislike of
+large losses, and variance treats upward and downward deviations alike. Two
+options can share a mean while differing in skewness, tail risk, or the chance
+of crossing a constraint. Quantiles, expected utility, downside measures, or a
+hard loss limit may be more appropriate for a one-off decision.</p>
+
+<p>Model error can dominate numerical error. The parking calculation is the clear
+example: its mean and interval assumptions must be stated before any
+probability is computable, and a random driver’s residual waiting time may
+need a renewal-process model instead. The small expected saving should not be
+presented as a precise description of every parking visit.</p>
+
+<h2 id="pitfalls-and-limitations">Pitfalls and limitations</h2>
+
+<ul>
+  <li>Do not use $E[XY]=E[X]E[Y]$ by default. The raw-product identity is equivalent
+to zero covariance; independence is sufficient, not necessary.</li>
+  <li>Do not add variances while ignoring covariance. Dependence can increase or
+decrease the variance of a sum.</li>
+  <li>Do not confuse $E[(X-c)^n]$ with $M_X(t)=E[e^{tX}]$. One is a moment about
+$c$; the other is a function whose derivatives can generate moments.</li>
+  <li>Do not infer a uniform interval’s endpoints from its mean alone. The parking
+model also needs its lower endpoint and a residual-waiting-time assumption.</li>
+  <li>Do not equate zero correlation with independence. Joint normality is a
+special case where that implication holds.</li>
+  <li>Do not report $\operatorname{Var}(A-B)$ from marginal distributions alone.
+The comparison needs $\operatorname{Cov}(A,B)$.</li>
+  <li>Do not treat an expected-value ranking as a utility judgment. The job example
+has different means and different spreads, and both facts matter.</li>
+</ul>
+
+<h2 id="practice">Practice</h2>
+
+<ol>
+  <li>For $X\sim N(2,9)$, derive $E[(1+2X)^2]$ and
+$\operatorname{Var}(5-2X)$. The answers are
+$9(4)+25=61$ and $4(9)=36$.</li>
+  <li>In randomized quicksort, what is the comparison probability for two keys
+whose ranks differ by 2? The interval contains three keys, so the answer is
+$2/3$. Where does that enter $E[C]$?</li>
+  <li>Differentiate $-x\log x$ and verify the best-prize limiting threshold. Why
+is $x=1/e$ a maximum rather than a minimum?</li>
+  <li>In the conditional-uniform example, use $f_X(x)=-\log x$ to show directly
+that $E[X^2]=1/9$. Then check
+$1/9-(1/4)^2=7/144$.</li>
+  <li>At five hours, change legal parking to 4 dollars per hour. The legal cost is
+now 20 dollars, while the expected illegal cost remains 16.67 dollars under
+the baseline model. Which option has the lower expected cash cost, and what
+non-cash considerations are still missing?</li>
+  <li>Construct a dependent pair with zero covariance using $X\sim N(0,1)$ and
+$Y=X^2$. Why does the product expectation factor even though $Y$ is
+determined by $X$?</li>
+</ol>
+
+<h2 id="further-exploration">Further exploration</h2>
+
+<ul>
+  <li>Expected utility and downside constraints would turn the mean-versus-spread
+discussion into an explicit decision rule.</li>
+  <li>Residual life in renewal processes would provide a more careful model for a
+driver arriving between parking-enforcement visits.</li>
+  <li>Sequential decision methods extend the best-prize threshold to settings with
+costs, recall, or partial information.</li>
+  <li>Conditional expectation and best linear prediction lead directly into
+regression, including the distinction between a linear conditional mean and
+a best linear approximation.</li>
+</ul>
+
+<h2 id="references">References</h2>
+
+<ul>
+  <li>Sheldon Ross, <em>A First Course in Probability</em>, 10th ed., Chapter 7,
+Sections 7.1-7.9 The quicksort,
+best-prize, covariance, conditional-expectation, prediction, MGF, and normal
+results above follow this reference.</li>
+  <li>R documentation for <a href="https://stat.ethz.ch/R-manual/R-devel/library/stats/html/integrate.html">numerical integration</a>,
+<a href="https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Normal.html">normal distributions</a>,
+<a href="https://stat.ethz.ch/R-manual/R-devel/library/stats/html/Uniform.html">uniform distributions</a>,
+and <a href="https://stat.ethz.ch/R-manual/R-devel/library/stats/html/ecdf.html">empirical CDFs</a>.</li>
+  <li><a href="/assets/code/expected-value-is-a-decision-tool.R">Reproduction script for the calculations and figures</a>.</li>
+</ul>
+
+<h2 id="revision-notes">Revision notes</h2>
+
+<ul>
+  <li>Expanded the short overview into derivations, worked R examples, seeded
+simulations, and three reproducible figures while retaining the page’s
+original framing and metadata.</li>
+  <li>Corrected the normal linear-transformation argument and verified
+$\operatorname{Var}(4+3X)=45$ against the actual $N(7,45)$ distribution.</li>
+  <li>Replaced the parking interval $[1,6]$, whose mean is 3.5, with an explicitly
+stated zero-endpoint model on $[0,12]$. Corrected the five-hour citation
+probability to 41.67% and expected illegal cost to 16.67 dollars, and removed
+the stray one-hour parking fee from the illegal option.</li>
+  <li>Corrected the claim that $E[XY]=E[X]E[Y]$ holds only under independence.
+Zero covariance is the equivalent condition for that raw-product identity.</li>
+  <li>Rebuilt the earlier Shiny calculators with input validation and server tests.
+Their definitions no longer launch a blocking app during a complete notebook
+run.</li>
+  <li>Added the quicksort, best-prize, and conditional-uniform examples, along with
+concise notes on random sums, prediction, MGFs, normal samples, and the
+general definition of expectation.</li>
+</ul>
+
+</article>
+
+  </main>
+  <footer class="site-footer">
+  <div class="container footer-inner">
+    <p>&copy; Finly Turnier — Built with Jekyll, hosted on GitHub Pages.</p>
+    <p class="footer-links">
+      <a href="mailto:finly.turnier@gmail.com">Email</a>
+      <a href="/resume/">Resume</a>
+    </p>
+  </div>
+</footer>
+
+</body>
+</html>

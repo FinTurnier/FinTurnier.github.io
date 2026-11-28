@@ -1,0 +1,1136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Markov chains: transitions, long-run behavior, and entropy · Finly Turnier</title>
+  <meta name="description" content="Portfolio of Finly Turnier: software engineer with a mechanical and aerospace engineering foundation. Projects, notes, lessons, and a career timeline from en...">
+  <link rel="stylesheet" href="/assets/css/style.css">
+  <link rel="alternate" type="application/rss+xml" title="Finly Turnier" href="/feed.xml">
+  <!-- Begin Jekyll SEO tag v2.8.0 -->
+<title>Markov chains: transitions, long-run behavior, and entropy | Finly Turnier</title>
+<meta name="generator" content="Jekyll v3.10.0" />
+<meta property="og:title" content="Markov chains: transitions, long-run behavior, and entropy" />
+<meta name="author" content="Finly Turnier" />
+<meta property="og:locale" content="en_US" />
+<meta name="description" content="Objective and purpose" />
+<meta property="og:description" content="Objective and purpose" />
+<link rel="canonical" href="https://finturnier.github.io/lessons/markov-chains/" />
+<meta property="og:url" content="https://finturnier.github.io/lessons/markov-chains/" />
+<meta property="og:site_name" content="Finly Turnier" />
+<meta property="og:type" content="article" />
+<meta property="article:published_time" content="2022-10-25T00:00:00+00:00" />
+<meta name="twitter:card" content="summary" />
+<meta property="twitter:title" content="Markov chains: transitions, long-run behavior, and entropy" />
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"BlogPosting","author":{"@type":"Person","name":"Finly Turnier"},"dateModified":"2022-10-25T00:00:00+00:00","datePublished":"2022-10-25T00:00:00+00:00","description":"Objective and purpose","headline":"Markov chains: transitions, long-run behavior, and entropy","mainEntityOfPage":{"@type":"WebPage","@id":"https://finturnier.github.io/lessons/markov-chains/"},"url":"https://finturnier.github.io/lessons/markov-chains/"}</script>
+<!-- End Jekyll SEO tag -->
+
+  
+  <script>
+    window.MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']],
+        displayMath: [['$$', '$$'], ['\\[', '\\]']],
+        processEscapes: true
+      },
+      options: {
+        skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code']
+      }
+    };
+  </script>
+  <script id="MathJax-script" async
+          src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js"></script>
+  
+  
+  <script data-goatcounter="https://kemet101.goatcounter.com/count"
+          async src="https://gc.zgo.at/count.js"></script>
+  
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+  <div class="container header-inner">
+    <a class="brand" href="/">
+      <span class="brand-mark" aria-hidden="true">FT</span>
+      <span class="brand-name">Finly Turnier</span>
+    </a>
+    <nav class="site-nav" aria-label="Primary">
+      <a href="/projects/">Projects</a>
+      <a href="/timeline/">Timeline</a>
+      <a href="/notes/">Notes</a>
+      <a href="/lessons/">Lessons</a>
+      <a href="/about/">About</a>
+    </nav>
+  </div>
+</header>
+
+  <main id="main" class="container">
+    <article class="page note">
+  <header class="page-header">
+    <p class="eyebrow">Lessons
+       · <time datetime="2022-10-25T00:00:00+00:00">Oct 25, 2022</time>
+    </p>
+    <h1>Markov chains: transitions, long-run behavior, and entropy</h1>
+    <p class="lede">I revisited Markov chains to connect one-step transitions with forecasts, stationary distributions, and entropy. This page corrects my earlier voting calculations, supplies tested base-R code, and examines Bayesian data augmentation for a partially observed epidemic model.</p>
+    
+    <ul class="tag-list" aria-label="Tags">
+      <li class="tag">data</li><li class="tag">concept</li><li class="tag">statistical-methods-for-computer-science</li>
+    </ul>
+    
+  </header>
+  <h2 id="objective-and-purpose">Objective and purpose</h2>
+
+<p>I wanted a working reference that connects the mechanics of a Markov chain with
+the assumptions behind its use. I recalculated the voting example from adjacent
+observations, checked the stationary-distribution algebra, and replaced fragile
+plotting code with a self-contained base-R implementation. I also connected the
+chapter’s treatment of Poisson processes and entropy to a paper on inference with
+incomplete epidemic data. This page records the corrected calculations and the
+questions I would check before applying the same models elsewhere.</p>
+
+<h2 id="introduction">Introduction</h2>
+
+<p>A Markov model describes how a state changes when the present contains the
+information needed to calculate the next-state probabilities. That simplification
+makes multi-step calculations tractable: a transition matrix can represent many
+possible paths without tracking each path separately. It is useful only if the
+chosen states really capture the relevant history.</p>
+
+<p>The same framework leads to two different long-run questions. What distribution
+does the chain approach, and how predictable is the next state once the chain is
+stationary? The first is answered by a stationary or limiting distribution. The
+second involves conditional entropy. A separate application shows why these
+ideas matter when the states themselves are only partly observed.</p>
+
+<h2 id="objectives">Objectives</h2>
+
+<ul>
+  <li>Describe a Poisson process through its count and waiting-time distributions.</li>
+  <li>Estimate a row-stochastic transition matrix from consecutive observations.</li>
+  <li>Propagate distributions with matrix powers and the Chapman–Kolmogorov identity.</li>
+  <li>Solve for a stationary distribution and distinguish stationarity from convergence.</li>
+  <li>Calculate entropy and a stationary Markov chain’s entropy rate in bits.</li>
+  <li>Explain how Bayesian data augmentation and linear noise approximation support
+inference in the supplied epidemic model.</li>
+</ul>
+
+<h2 id="background-and-intuition">Background and intuition</h2>
+
+<p>For a discrete-time chain $X_0,X_1,\ldots$, the Markov property is</p>
+
+\[P(X_{n+1}=j\mid X_n=i,X_{n-1}=i_{n-1},\ldots,X_0=i_0)
+=P(X_{n+1}=j\mid X_n=i).\]
+
+<p>The future is conditionally independent of the older history given the present.
+This does <strong>not</strong> say that consecutive states are independent. In a useful Markov
+model, knowing $X_n$ usually changes the forecast for $X_{n+1}$.</p>
+
+<p>A state can be as detailed as necessary. If tomorrow’s outcome depends on both
+today and yesterday, a chain on today alone may fail while a chain on the ordered
+pair $(\text{yesterday},\text{today})$ satisfies the property. Increasing the
+state space can repair memory, but it also increases the data needed to estimate
+every transition.</p>
+
+<h2 id="formal-treatment">Formal treatment</h2>
+
+<h3 id="transition-matrices">Transition matrices</h3>
+
+<p>For states $1,\ldots,m$, a time-homogeneous chain has transition probabilities</p>
+
+\[P_{ij}=P(X_{n+1}=j\mid X_n=i).\]
+
+<p>In this page’s row-vector convention, row $i$ is the current state, column $j$ is
+the next state, $P_{ij}\ge0$, and $\sum_jP_{ij}=1$. If $\boldsymbol\mu_n$ is the
+row vector with $\mu_{n,i}=P(X_n=i)$, then conditioning on the current state gives</p>
+
+\[\mu_{n+1,j}=\sum_i\mu_{n,i}P_{ij},
+\qquad
+\boldsymbol\mu_{n+1}=\boldsymbol\mu_nP,
+\qquad
+\boldsymbol\mu_n=\boldsymbol\mu_0P^n.\]
+
+<p>In R, matrix multiplication is <code class="language-plaintext highlighter-rouge">%*%</code>. The operator <code class="language-plaintext highlighter-rouge">*</code> multiplies corresponding
+entries and is not a transition update.</p>
+
+<p>The Chapman–Kolmogorov identity follows from summing over the intermediate state:</p>
+
+\[(P^{r+s})_{ij}=\sum_k(P^r)_{ik}(P^s)_{kj},
+\qquad P^{r+s}=P^rP^s.\]
+
+<p>It is both a theoretical result and a useful numerical check on a matrix-power
+implementation.</p>
+
+<h3 id="estimating-transitions-from-a-sequence">Estimating transitions from a sequence</h3>
+
+<p>Let $N_{ij}$ count observed adjacent pairs with current state $i$ and next state
+$j$. Under a time-homogeneous Markov model, the maximum-likelihood estimate is</p>
+
+\[\widehat P_{ij}=\frac{N_{ij}}{\sum_{k=1}^mN_{ik}},\]
+
+<p>provided row $i$ has at least one observation. The denominator is the number of
+transitions <strong>out of state $i$</strong>, not the total number of records or all pairs.
+Several observed series can be pooled only when a shared transition matrix is a
+reasonable assumption.</p>
+
+<p>This distinction was the main correction to my earlier voting work. Counting how
+often each party appeared in a column estimates marginal outcome shares. It does
+not estimate where observations currently in state $i$ go next.</p>
+
+<h3 id="stationary-does-not-always-mean-limiting">Stationary does not always mean limiting</h3>
+
+<p>A stationary distribution $\boldsymbol\pi$ satisfies</p>
+
+\[\boldsymbol\pi=\boldsymbol\piP,
+\qquad \pi_i\ge0,
+\qquad \sum_i\pi_i=1.\]
+
+<p>Starting in $\boldsymbol\pi$ leaves the next distribution unchanged. A finite
+irreducible chain, in which every state can reach every other, has a unique
+stationary distribution with positive entries. Its long-run occupation fractions
+converge to that distribution.</p>
+
+<p>Convergence of $\boldsymbol\mu_0P^n$ itself also requires aperiodicity. Consider</p>
+
+\[P=\begin{pmatrix}0&amp;1\\1&amp;0\end{pmatrix}.\]
+
+<p>The distribution $(1/2,1/2)$ is stationary, but a chain starting certainly in
+state A alternates between A and B forever. It has a stationary distribution and
+long-run occupation fractions of one half, yet no limiting state distribution from
+that initial condition. The solver below checks irreducibility because reducible
+chains can have multiple stationary distributions; a single least-squares answer
+would hide that ambiguity.</p>
+
+<h3 id="poisson-processes-use-a-different-kind-of-stationarity">Poisson processes use a different kind of stationarity</h3>
+
+<p>A Poisson process with rate $\lambda&gt;0$ has independent increments and stationary
+increments. For any interval of length $t$,</p>
+
+\[N(t+s)-N(s)\sim\operatorname{Poisson}(\lambda t),\]
+
+<p>so</p>
+
+\[P(N(t+s)-N(s)=k)=e^{-\lambda t}\frac{(\lambda t)^k}{k!}.\]
+
+<p>Waiting times between events are independent exponential random variables with
+mean $1/\lambda$, and the expected wait for the $r$th event is $r/\lambda$.
+Stationary increments mean that an interval’s count distribution depends on its
+length, not its location. They are not the stationary distribution of a finite
+Markov chain; the total count $N(t)$ grows rather than settling into one.</p>
+
+<h3 id="surprise-entropy-and-entropy-rate">Surprise, entropy, and entropy rate</h3>
+
+<p>An outcome with probability $p$ has surprise $-\log_2p$ bits. For a discrete
+random variable $X$ with distribution $\mathbf p$, entropy is expected surprise:</p>
+
+\[H(X)=-\sum_xp_x\log_2p_x,\]
+
+<p>with $0\log_20$ interpreted as zero. Entropy is zero for a certain outcome and,
+among distributions on $m$ states, is at most $\log_2m$ bits, attained by the
+uniform distribution.</p>
+
+<p>For a stationary Markov chain, the state entropy $H(\boldsymbol\pi)$ is not usually
+the uncertainty about the next state after seeing the current one. The stationary
+entropy rate is</p>
+
+\[\begin{aligned}
+\mathcal H
+&amp;=H(X_{n+1}\mid X_n)\\
+&amp;=\sum_i\pi_i\left[-\sum_jP_{ij}\log_2P_{ij}\right].
+\end{aligned}\]
+
+<p>It weights each row’s entropy by how often the chain occupies that row. Because
+conditioning on the current state cannot increase entropy in this setting,
+$\mathcal H\le H(\boldsymbol\pi)$. A large gap means the current state is highly
+informative about the next one.</p>
+
+<h3 id="coding-connects-entropy-with-representation">Coding connects entropy with representation</h3>
+
+<p>For a finite source distribution, no uniquely decodable binary code can have
+expected length below the source entropy. A prefix code can approach that bound.
+Entropy and decoding error are different quantities: entropy measures information
+in bits, while a repeated transmission rule can reduce the probability of decoding
+a bit incorrectly.</p>
+
+<h2 id="modeling-workflow">Modeling workflow</h2>
+
+<ol>
+  <li><strong>Define states and time steps.</strong> Decide what history belongs in a state and
+whether one transition matrix can reasonably apply across the observation period.</li>
+  <li><strong>Count adjacent pairs.</strong> Keep the orientation explicit: current state in rows,
+next state in columns. Do not substitute overall state frequencies.</li>
+  <li><strong>Normalize and validate.</strong> Divide by row totals, check finite probabilities,
+and confirm every row sums to one.</li>
+  <li><strong>Propagate.</strong> Use $\boldsymbol\mu_0P^n$ for forecasts and distinguish expected
+population counts from guaranteed integer outcomes.</li>
+  <li><strong>Analyze long-run behavior.</strong> Check irreducibility and periodicity before
+interpreting a stationary solution as a limit.</li>
+  <li><strong>Quantify uncertainty.</strong> Inspect row sample sizes, compare deterministic answers
+with independent calculations or simulations, and examine whether model failures
+matter for the intended conclusion.</li>
+</ol>
+
+<h2 id="r-implementation">R implementation</h2>
+
+<p>The <a href="/assets/code/markov-chains.R">complete reproduction script</a> contains the
+validated helpers, all calculations, a seeded mood-path simulation, and the five
+figures on this page. It embeds the verified transition counts, needs no private
+input files or additional R packages, and was run with R 4.6.1. From the site’s
+root directory:</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code>Rscript assets/code/markov-chains.R assets/images/markov-chains
+</code></pre></div></div>
+
+<p>The central numerical implementation is complete below. It uses an overdetermined
+system for $\boldsymbol\pi(P-I)=0$ plus $\sum_i\pi_i=1$, then explicitly checks
+nonnegativity and stationary balance.</p>
+
+<div class="language-r highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="n">validate_P</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="k">function</span><span class="p">(</span><span class="n">P</span><span class="p">,</span><span class="w"> </span><span class="n">tolerance</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">1e-10</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w">
+  </span><span class="n">stopifnot</span><span class="p">(</span><span class="nf">is.matrix</span><span class="p">(</span><span class="n">P</span><span class="p">),</span><span class="w"> </span><span class="nf">is.numeric</span><span class="p">(</span><span class="n">P</span><span class="p">),</span><span class="w"> </span><span class="n">nrow</span><span class="p">(</span><span class="n">P</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">ncol</span><span class="p">(</span><span class="n">P</span><span class="p">),</span><span class="w"> </span><span class="n">nrow</span><span class="p">(</span><span class="n">P</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="m">2</span><span class="p">)</span><span class="w">
+  </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nf">any</span><span class="p">(</span><span class="o">!</span><span class="nf">is.finite</span><span class="p">(</span><span class="n">P</span><span class="p">))</span><span class="w"> </span><span class="o">||</span><span class="w"> </span><span class="nf">any</span><span class="p">(</span><span class="n">P</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="o">-</span><span class="n">tolerance</span><span class="p">)</span><span class="w"> </span><span class="o">||</span><span class="w"> </span><span class="nf">any</span><span class="p">(</span><span class="n">P</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="m">1</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="n">tolerance</span><span class="p">))</span><span class="w"> </span><span class="p">{</span><span class="w">
+    </span><span class="n">stop</span><span class="p">(</span><span class="s2">"Transition probabilities must be finite and in [0, 1]."</span><span class="p">)</span><span class="w">
+  </span><span class="p">}</span><span class="w">
+  </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nf">any</span><span class="p">(</span><span class="nf">abs</span><span class="p">(</span><span class="n">rowSums</span><span class="p">(</span><span class="n">P</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="m">1</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="n">tolerance</span><span class="p">))</span><span class="w"> </span><span class="p">{</span><span class="w">
+    </span><span class="n">stop</span><span class="p">(</span><span class="s2">"Rows must sum to one."</span><span class="p">)</span><span class="w">
+  </span><span class="p">}</span><span class="w">
+  </span><span class="nf">invisible</span><span class="p">(</span><span class="n">P</span><span class="p">)</span><span class="w">
+</span><span class="p">}</span><span class="w">
+
+</span><span class="n">is_irreducible</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="k">function</span><span class="p">(</span><span class="n">P</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w">
+  </span><span class="n">validate_P</span><span class="p">(</span><span class="n">P</span><span class="p">)</span><span class="w">
+  </span><span class="n">reachable</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">P</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="m">0</span><span class="w">
+  </span><span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="n">step</span><span class="w"> </span><span class="k">in</span><span class="w"> </span><span class="nf">seq_len</span><span class="p">(</span><span class="n">nrow</span><span class="p">(</span><span class="n">P</span><span class="p">)))</span><span class="w"> </span><span class="p">{</span><span class="w">
+    </span><span class="n">reachable</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">reachable</span><span class="w"> </span><span class="o">|</span><span class="w"> </span><span class="p">(</span><span class="n">reachable</span><span class="w"> </span><span class="o">%*%</span><span class="w"> </span><span class="n">reachable</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="m">0</span><span class="p">)</span><span class="w">
+  </span><span class="p">}</span><span class="w">
+  </span><span class="nf">all</span><span class="p">(</span><span class="n">reachable</span><span class="p">)</span><span class="w">
+</span><span class="p">}</span><span class="w">
+
+</span><span class="n">matrix_power</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="k">function</span><span class="p">(</span><span class="n">P</span><span class="p">,</span><span class="w"> </span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w">
+  </span><span class="n">validate_P</span><span class="p">(</span><span class="n">P</span><span class="p">)</span><span class="w">
+  </span><span class="n">stopifnot</span><span class="p">(</span><span class="nf">length</span><span class="p">(</span><span class="n">n</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="m">1</span><span class="p">,</span><span class="w"> </span><span class="nf">is.finite</span><span class="p">(</span><span class="n">n</span><span class="p">),</span><span class="w"> </span><span class="n">n</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="m">0</span><span class="p">,</span><span class="w"> </span><span class="n">n</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="nf">floor</span><span class="p">(</span><span class="n">n</span><span class="p">))</span><span class="w">
+  </span><span class="n">result</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">diag</span><span class="p">(</span><span class="n">nrow</span><span class="p">(</span><span class="n">P</span><span class="p">))</span><span class="w">
+  </span><span class="n">factor</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">P</span><span class="w">
+  </span><span class="k">while</span><span class="w"> </span><span class="p">(</span><span class="n">n</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="m">0</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w">
+    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">n</span><span class="w"> </span><span class="o">%%</span><span class="w"> </span><span class="m">2</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="m">1</span><span class="p">)</span><span class="w"> </span><span class="n">result</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">result</span><span class="w"> </span><span class="o">%*%</span><span class="w"> </span><span class="n">factor</span><span class="w">
+    </span><span class="n">n</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">n</span><span class="w"> </span><span class="o">%/%</span><span class="w"> </span><span class="m">2</span><span class="w">
+    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">n</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="m">0</span><span class="p">)</span><span class="w"> </span><span class="n">factor</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">factor</span><span class="w"> </span><span class="o">%*%</span><span class="w"> </span><span class="n">factor</span><span class="w">
+  </span><span class="p">}</span><span class="w">
+  </span><span class="n">result</span><span class="w">
+</span><span class="p">}</span><span class="w">
+
+</span><span class="n">propagate</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="k">function</span><span class="p">(</span><span class="n">mu</span><span class="p">,</span><span class="w"> </span><span class="n">P</span><span class="p">,</span><span class="w"> </span><span class="n">steps</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">1</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w">
+  </span><span class="n">stopifnot</span><span class="p">(</span><span class="nf">length</span><span class="p">(</span><span class="n">mu</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="n">nrow</span><span class="p">(</span><span class="n">P</span><span class="p">),</span><span class="w"> </span><span class="nf">all</span><span class="p">(</span><span class="n">mu</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="m">0</span><span class="p">),</span><span class="w"> </span><span class="nf">abs</span><span class="p">(</span><span class="nf">sum</span><span class="p">(</span><span class="n">mu</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="m">1</span><span class="p">)</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="m">1e-10</span><span class="p">)</span><span class="w">
+  </span><span class="nf">as.numeric</span><span class="p">(</span><span class="n">mu</span><span class="w"> </span><span class="o">%*%</span><span class="w"> </span><span class="n">matrix_power</span><span class="p">(</span><span class="n">P</span><span class="p">,</span><span class="w"> </span><span class="n">steps</span><span class="p">))</span><span class="w">
+</span><span class="p">}</span><span class="w">
+
+</span><span class="n">stationary</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="k">function</span><span class="p">(</span><span class="n">P</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w">
+  </span><span class="n">validate_P</span><span class="p">(</span><span class="n">P</span><span class="p">)</span><span class="w">
+  </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="o">!</span><span class="n">is_irreducible</span><span class="p">(</span><span class="n">P</span><span class="p">))</span><span class="w"> </span><span class="n">stop</span><span class="p">(</span><span class="s2">"The stationary distribution need not be unique."</span><span class="p">)</span><span class="w">
+  </span><span class="n">n</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">nrow</span><span class="p">(</span><span class="n">P</span><span class="p">)</span><span class="w">
+  </span><span class="n">A</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">rbind</span><span class="p">(</span><span class="n">t</span><span class="p">(</span><span class="n">P</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">diag</span><span class="p">(</span><span class="n">n</span><span class="p">),</span><span class="w"> </span><span class="nf">rep</span><span class="p">(</span><span class="m">1</span><span class="p">,</span><span class="w"> </span><span class="n">n</span><span class="p">))</span><span class="w">
+  </span><span class="nb">pi</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="nf">as.numeric</span><span class="p">(</span><span class="n">qr.solve</span><span class="p">(</span><span class="n">A</span><span class="p">,</span><span class="w"> </span><span class="nf">c</span><span class="p">(</span><span class="nf">rep</span><span class="p">(</span><span class="m">0</span><span class="p">,</span><span class="w"> </span><span class="n">n</span><span class="p">),</span><span class="w"> </span><span class="m">1</span><span class="p">)))</span><span class="w">
+  </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="nf">any</span><span class="p">(</span><span class="nb">pi</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="m">-1e-8</span><span class="p">))</span><span class="w"> </span><span class="n">stop</span><span class="p">(</span><span class="s2">"Negative stationary probability."</span><span class="p">)</span><span class="w">
+  </span><span class="nb">pi</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">pmax</span><span class="p">(</span><span class="nb">pi</span><span class="p">,</span><span class="w"> </span><span class="m">0</span><span class="p">)</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="nf">sum</span><span class="p">(</span><span class="n">pmax</span><span class="p">(</span><span class="nb">pi</span><span class="p">,</span><span class="w"> </span><span class="m">0</span><span class="p">))</span><span class="w">
+  </span><span class="n">stopifnot</span><span class="p">(</span><span class="nf">abs</span><span class="p">(</span><span class="nf">sum</span><span class="p">(</span><span class="nb">pi</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="m">1</span><span class="p">)</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="m">1e-10</span><span class="p">,</span><span class="w">
+            </span><span class="nf">max</span><span class="p">(</span><span class="nf">abs</span><span class="p">(</span><span class="nb">pi</span><span class="w"> </span><span class="o">%*%</span><span class="w"> </span><span class="n">P</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="nb">pi</span><span class="p">))</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="m">1e-8</span><span class="p">)</span><span class="w">
+  </span><span class="nb">pi</span><span class="w">
+</span><span class="p">}</span><span class="w">
+
+</span><span class="n">entropy</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="k">function</span><span class="p">(</span><span class="n">p</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w">
+  </span><span class="n">stopifnot</span><span class="p">(</span><span class="nf">all</span><span class="p">(</span><span class="n">p</span><span class="w"> </span><span class="o">&gt;=</span><span class="w"> </span><span class="m">0</span><span class="p">),</span><span class="w"> </span><span class="nf">abs</span><span class="p">(</span><span class="nf">sum</span><span class="p">(</span><span class="n">p</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="m">1</span><span class="p">)</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="m">1e-10</span><span class="p">)</span><span class="w">
+  </span><span class="n">positive</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">p</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="m">0</span><span class="w">
+  </span><span class="o">-</span><span class="nf">sum</span><span class="p">(</span><span class="n">p</span><span class="p">[</span><span class="n">positive</span><span class="p">]</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">log2</span><span class="p">(</span><span class="n">p</span><span class="p">[</span><span class="n">positive</span><span class="p">]))</span><span class="w">
+</span><span class="p">}</span><span class="w">
+
+</span><span class="n">entropy_rate</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="k">function</span><span class="p">(</span><span class="n">P</span><span class="p">,</span><span class="w"> </span><span class="nb">pi</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">stationary</span><span class="p">(</span><span class="n">P</span><span class="p">))</span><span class="w"> </span><span class="p">{</span><span class="w">
+  </span><span class="nf">sum</span><span class="p">(</span><span class="nb">pi</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">vapply</span><span class="p">(</span><span class="nf">seq_len</span><span class="p">(</span><span class="n">nrow</span><span class="p">(</span><span class="n">P</span><span class="p">)),</span><span class="w"> </span><span class="k">function</span><span class="p">(</span><span class="n">i</span><span class="p">)</span><span class="w"> </span><span class="n">entropy</span><span class="p">(</span><span class="n">P</span><span class="p">[</span><span class="n">i</span><span class="p">,</span><span class="w"> </span><span class="p">]),</span><span class="w"> </span><span class="n">numeric</span><span class="p">(</span><span class="m">1</span><span class="p">)))</span><span class="w">
+</span><span class="p">}</span><span class="w">
+
+</span><span class="n">states</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="nf">c</span><span class="p">(</span><span class="s2">"D"</span><span class="p">,</span><span class="w"> </span><span class="s2">"R"</span><span class="p">,</span><span class="w"> </span><span class="s2">"L"</span><span class="p">)</span><span class="w">
+</span><span class="n">counts</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">matrix</span><span class="p">(</span><span class="nf">c</span><span class="p">(</span><span class="m">43</span><span class="p">,</span><span class="w"> </span><span class="m">20</span><span class="p">,</span><span class="w"> </span><span class="m">24</span><span class="p">,</span><span class="w">
+                   </span><span class="m">18</span><span class="p">,</span><span class="w"> </span><span class="m">56</span><span class="p">,</span><span class="w"> </span><span class="m">21</span><span class="p">,</span><span class="w">
+                   </span><span class="m">25</span><span class="p">,</span><span class="w"> </span><span class="m">19</span><span class="p">,</span><span class="w"> </span><span class="m">11</span><span class="p">),</span><span class="w">
+                 </span><span class="n">nrow</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">3</span><span class="p">,</span><span class="w"> </span><span class="n">byrow</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">TRUE</span><span class="p">,</span><span class="w">
+                 </span><span class="n">dimnames</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nf">list</span><span class="p">(</span><span class="n">states</span><span class="p">,</span><span class="w"> </span><span class="n">states</span><span class="p">))</span><span class="w">
+</span><span class="n">P</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">counts</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="n">rowSums</span><span class="p">(</span><span class="n">counts</span><span class="p">)</span><span class="w">
+</span><span class="n">mu0</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="nf">c</span><span class="p">(</span><span class="m">0.55</span><span class="p">,</span><span class="w"> </span><span class="m">0.40</span><span class="p">,</span><span class="w"> </span><span class="m">0.05</span><span class="p">)</span><span class="w">
+</span><span class="n">mu1</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">propagate</span><span class="p">(</span><span class="n">mu0</span><span class="p">,</span><span class="w"> </span><span class="n">P</span><span class="p">,</span><span class="w"> </span><span class="m">1</span><span class="p">)</span><span class="w">
+</span><span class="n">mu2</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">propagate</span><span class="p">(</span><span class="n">mu0</span><span class="p">,</span><span class="w"> </span><span class="n">P</span><span class="p">,</span><span class="w"> </span><span class="m">2</span><span class="p">)</span><span class="w">
+</span><span class="nb">pi</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">stationary</span><span class="p">(</span><span class="n">P</span><span class="p">)</span><span class="w">
+
+</span><span class="nf">round</span><span class="p">(</span><span class="n">P</span><span class="p">,</span><span class="w"> </span><span class="m">7</span><span class="p">)</span><span class="w">
+</span><span class="nf">round</span><span class="p">(</span><span class="n">rbind</span><span class="p">(</span><span class="n">one</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">mu1</span><span class="p">,</span><span class="w"> </span><span class="n">two</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">mu2</span><span class="p">,</span><span class="w"> </span><span class="n">stationary</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nb">pi</span><span class="p">),</span><span class="w"> </span><span class="m">7</span><span class="p">)</span><span class="w">
+</span><span class="nf">round</span><span class="p">(</span><span class="m">1000</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">rbind</span><span class="p">(</span><span class="n">one</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">mu1</span><span class="p">,</span><span class="w"> </span><span class="n">two</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">mu2</span><span class="p">),</span><span class="w"> </span><span class="m">4</span><span class="p">)</span><span class="w">
+</span><span class="nf">c</span><span class="p">(</span><span class="n">state_entropy</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">entropy</span><span class="p">(</span><span class="nb">pi</span><span class="p">),</span><span class="w"> </span><span class="n">entropy_rate</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">entropy_rate</span><span class="p">(</span><span class="n">P</span><span class="p">,</span><span class="w"> </span><span class="nb">pi</span><span class="p">))</span><span class="w">
+
+</span><span class="c1"># P^(r+s) = P^r P^s; %*% is matrix multiplication.</span><span class="w">
+</span><span class="n">stopifnot</span><span class="p">(</span><span class="nf">max</span><span class="p">(</span><span class="nf">abs</span><span class="p">(</span><span class="n">matrix_power</span><span class="p">(</span><span class="n">P</span><span class="p">,</span><span class="w"> </span><span class="m">5</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w">
+                  </span><span class="n">matrix_power</span><span class="p">(</span><span class="n">P</span><span class="p">,</span><span class="w"> </span><span class="m">2</span><span class="p">)</span><span class="w"> </span><span class="o">%*%</span><span class="w"> </span><span class="n">matrix_power</span><span class="p">(</span><span class="n">P</span><span class="p">,</span><span class="w"> </span><span class="m">3</span><span class="p">)))</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="m">1e-12</span><span class="p">)</span><span class="w">
+
+</span><span class="n">mood_states</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="nf">c</span><span class="p">(</span><span class="s2">"cheerful"</span><span class="p">,</span><span class="w"> </span><span class="s2">"so-so"</span><span class="p">,</span><span class="w"> </span><span class="s2">"gloomy"</span><span class="p">)</span><span class="w">
+</span><span class="n">mood_P</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">matrix</span><span class="p">(</span><span class="nf">c</span><span class="p">(</span><span class="m">0.7</span><span class="p">,</span><span class="w"> </span><span class="m">0.2</span><span class="p">,</span><span class="w"> </span><span class="m">0.1</span><span class="p">,</span><span class="w">
+                   </span><span class="m">0.4</span><span class="p">,</span><span class="w"> </span><span class="m">0.3</span><span class="p">,</span><span class="w"> </span><span class="m">0.3</span><span class="p">,</span><span class="w">
+                   </span><span class="m">0.2</span><span class="p">,</span><span class="w"> </span><span class="m">0.4</span><span class="p">,</span><span class="w"> </span><span class="m">0.4</span><span class="p">),</span><span class="w">
+                 </span><span class="n">nrow</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">3</span><span class="p">,</span><span class="w"> </span><span class="n">byrow</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">TRUE</span><span class="p">,</span><span class="w">
+                 </span><span class="n">dimnames</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nf">list</span><span class="p">(</span><span class="n">mood_states</span><span class="p">,</span><span class="w"> </span><span class="n">mood_states</span><span class="p">))</span><span class="w">
+</span><span class="n">mood_pi</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">stationary</span><span class="p">(</span><span class="n">mood_P</span><span class="p">)</span><span class="w">
+</span><span class="nf">round</span><span class="p">(</span><span class="n">mood_pi</span><span class="p">,</span><span class="w"> </span><span class="m">7</span><span class="p">)</span><span class="w">
+</span><span class="nf">c</span><span class="p">(</span><span class="n">state_entropy</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">entropy</span><span class="p">(</span><span class="n">mood_pi</span><span class="p">),</span><span class="w"> </span><span class="n">entropy_rate</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">entropy_rate</span><span class="p">(</span><span class="n">mood_P</span><span class="p">,</span><span class="w"> </span><span class="n">mood_pi</span><span class="p">))</span><span class="w">
+
+</span><span class="n">set.seed</span><span class="p">(</span><span class="m">631</span><span class="p">)</span><span class="w">
+</span><span class="n">n_days</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="m">100000</span><span class="w">
+</span><span class="n">path</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">integer</span><span class="p">(</span><span class="n">n_days</span><span class="p">)</span><span class="w">
+</span><span class="n">path</span><span class="p">[</span><span class="m">1</span><span class="p">]</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="m">1</span><span class="w">
+</span><span class="k">for</span><span class="w"> </span><span class="p">(</span><span class="n">i</span><span class="w"> </span><span class="k">in</span><span class="w"> </span><span class="nf">seq_len</span><span class="p">(</span><span class="n">n_days</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="m">1</span><span class="p">))</span><span class="w"> </span><span class="p">{</span><span class="w">
+  </span><span class="n">path</span><span class="p">[</span><span class="n">i</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="m">1</span><span class="p">]</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">sample.int</span><span class="p">(</span><span class="m">3</span><span class="p">,</span><span class="w"> </span><span class="m">1</span><span class="p">,</span><span class="w"> </span><span class="n">prob</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">mood_P</span><span class="p">[</span><span class="n">path</span><span class="p">[</span><span class="n">i</span><span class="p">],</span><span class="w"> </span><span class="p">])</span><span class="w">
+</span><span class="p">}</span><span class="w">
+</span><span class="n">simulated</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">tabulate</span><span class="p">(</span><span class="n">path</span><span class="p">,</span><span class="w"> </span><span class="n">nbins</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">3</span><span class="p">)</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="n">n_days</span><span class="w">
+</span><span class="nf">round</span><span class="p">(</span><span class="n">rbind</span><span class="p">(</span><span class="n">stationary</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">mood_pi</span><span class="p">,</span><span class="w"> </span><span class="n">simulated</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">simulated</span><span class="p">),</span><span class="w"> </span><span class="m">7</span><span class="p">)</span><span class="w">
+
+</span><span class="n">periodic_P</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="n">matrix</span><span class="p">(</span><span class="nf">c</span><span class="p">(</span><span class="m">0</span><span class="p">,</span><span class="w"> </span><span class="m">1</span><span class="p">,</span><span class="w"> </span><span class="m">1</span><span class="p">,</span><span class="w"> </span><span class="m">0</span><span class="p">),</span><span class="w"> </span><span class="n">nrow</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">2</span><span class="p">,</span><span class="w"> </span><span class="n">byrow</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">TRUE</span><span class="p">)</span><span class="w">
+</span><span class="n">stationary</span><span class="p">(</span><span class="n">periodic_P</span><span class="p">)</span><span class="w">                  </span><span class="c1"># 0.5 0.5</span><span class="w">
+</span><span class="n">propagate</span><span class="p">(</span><span class="nf">c</span><span class="p">(</span><span class="m">1</span><span class="p">,</span><span class="w"> </span><span class="m">0</span><span class="p">),</span><span class="w"> </span><span class="n">periodic_P</span><span class="p">,</span><span class="w"> </span><span class="m">2</span><span class="p">)</span><span class="w">       </span><span class="c1"># 1 0: alternation has not converged</span><span class="w">
+
+</span><span class="nf">exp</span><span class="p">(</span><span class="m">-6</span><span class="p">)</span><span class="w">                                  </span><span class="c1"># P(no delivery in three hours)</span><span class="w">
+</span><span class="m">2</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="m">4</span><span class="w">                                    </span><span class="c1"># Expected deliveries from 1pm to 5pm</span><span class="w">
+</span><span class="m">7</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="m">2</span><span class="w">                                    </span><span class="c1"># Expected hours until the seventh after 1pm</span><span class="w">
+
+</span><span class="n">p</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="nf">c</span><span class="p">(</span><span class="m">1</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="m">2</span><span class="p">,</span><span class="w"> </span><span class="m">1</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="m">4</span><span class="p">,</span><span class="w"> </span><span class="m">1</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="m">8</span><span class="p">,</span><span class="w"> </span><span class="m">1</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="m">8</span><span class="p">)</span><span class="w">
+</span><span class="n">code_lengths</span><span class="w"> </span><span class="o">&lt;-</span><span class="w"> </span><span class="nf">c</span><span class="p">(</span><span class="m">1</span><span class="p">,</span><span class="w"> </span><span class="m">2</span><span class="p">,</span><span class="w"> </span><span class="m">3</span><span class="p">,</span><span class="w"> </span><span class="m">3</span><span class="p">)</span><span class="w">
+</span><span class="nf">c</span><span class="p">(</span><span class="n">entropy</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">entropy</span><span class="p">(</span><span class="n">p</span><span class="p">),</span><span class="w"> </span><span class="n">expected_code_length</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nf">sum</span><span class="p">(</span><span class="n">p</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="n">code_lengths</span><span class="p">))</span><span class="w">
+</span><span class="m">0.2</span><span class="o">^</span><span class="m">3</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="m">3</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="m">0.2</span><span class="o">^</span><span class="m">2</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="m">0.8</span><span class="w">                  </span><span class="c1"># Majority-decoding error: 0.104</span><span class="w">
+</span></code></pre></div></div>
+
+<p>The full script adds tolerance-aware distribution validation, state names, matrix
+power dimnames, convergence calculations, and graphics. The short implementation
+above is intended to make the mathematical operations visible rather than replace
+that checked script.</p>
+
+<h2 id="worked-examples">Worked examples</h2>
+
+<h3 id="1-voting-count-transitions-not-marginal-outcomes">1. Voting: count transitions, not marginal outcomes</h3>
+
+<p>The supplied voting table has 80 elections from 1861 through 2019 in three
+outcome series. Within each series, pairing row $t$ with row $t+1$ produces 79
+transitions. Pooling the three series under a shared-matrix assumption gives 237.
+These are aggregate historical series, not a panel that follows the same
+individual voters. Treating the fitted matrix as a model of individual behavior
+would go beyond the data.</p>
+
+<p><em>Table 1. Counts of current-to-next outcomes. Rows are current outcomes and
+columns are next outcomes. The three row totals are 87, 95, and 55.</em></p>
+
+<div class="table-scroll" role="region" tabindex="0" aria-label="Observed voting transition counts">
+
+  <table>
+    <thead>
+      <tr>
+        <th>Current \ next</th>
+        <th style="text-align: right">Democratic</th>
+        <th style="text-align: right">Republican</th>
+        <th style="text-align: right">Libertarian</th>
+        <th style="text-align: right">Row total</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Democratic</td>
+        <td style="text-align: right">43</td>
+        <td style="text-align: right">20</td>
+        <td style="text-align: right">24</td>
+        <td style="text-align: right">87</td>
+      </tr>
+      <tr>
+        <td>Republican</td>
+        <td style="text-align: right">18</td>
+        <td style="text-align: right">56</td>
+        <td style="text-align: right">21</td>
+        <td style="text-align: right">95</td>
+      </tr>
+      <tr>
+        <td>Libertarian</td>
+        <td style="text-align: right">25</td>
+        <td style="text-align: right">19</td>
+        <td style="text-align: right">11</td>
+        <td style="text-align: right">55</td>
+      </tr>
+    </tbody>
+  </table>
+
+</div>
+
+<p>Dividing each row by its own total gives the estimate. For example,
+$\widehat P_{DD}=43/87=0.494253$, not the overall Democratic share in any one
+column.</p>
+
+<p><em>Table 2. The corrected row-stochastic transition matrix.</em></p>
+
+<div class="table-scroll" role="region" tabindex="0" aria-label="Corrected voting transition probabilities">
+
+  <table>
+    <thead>
+      <tr>
+        <th>Current \ next</th>
+        <th style="text-align: right">Democratic</th>
+        <th style="text-align: right">Republican</th>
+        <th style="text-align: right">Libertarian</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Democratic</td>
+        <td style="text-align: right">0.494253</td>
+        <td style="text-align: right">0.229885</td>
+        <td style="text-align: right">0.275862</td>
+      </tr>
+      <tr>
+        <td>Republican</td>
+        <td style="text-align: right">0.189474</td>
+        <td style="text-align: right">0.589474</td>
+        <td style="text-align: right">0.221053</td>
+      </tr>
+      <tr>
+        <td>Libertarian</td>
+        <td style="text-align: right">0.454545</td>
+        <td style="text-align: right">0.345455</td>
+        <td style="text-align: right">0.200000</td>
+      </tr>
+    </tbody>
+  </table>
+
+</div>
+
+<figure>
+  <img src="/assets/images/markov-chains/voting-transition-matrix.png" width="1800" height="1400" loading="lazy" alt="Heat map of the corrected voting transition matrix. Democratic to Democratic is 0.494 from 43 observations, Republican to Republican is 0.589 from 56, and Libertarian to Libertarian is 0.200 from 11. Every cell also shows its probability and count." />
+  <figcaption>Figure 1. Each cell reports a conditional transition estimate and
+  its supporting count. The largest self-transition is Republican to Republican,
+  but the small Libertarian row makes its estimates less precise.</figcaption>
+</figure>
+
+<p>The same estimates form a directed graph. Each node is a party outcome in one of
+the three aggregate series. Arrows point from the current outcome to the next one,
+and loops represent unchanged consecutive outcomes. A label gives the conditional
+probability followed by its observed count in parentheses; arrow width increases
+with probability. For example, the Republican self-loop is
+$56/95=0.589474$, with 56 supporting transitions.</p>
+
+<figure>
+  <img src="/assets/images/markov-chains/voting-transition-diagram.png" width="1800" height="1400" loading="lazy" alt="Three nodes for Democratic, Republican, and Libertarian outcomes, connected by nine directed arrows including three loops. Every arrow is labeled with a conditional probability and observed count. The Republican self-loop is 0.589 from 56 transitions; arrow widths increase with probability." />
+  <figcaption>Figure 2. A transition diagram for the pooled voting series. Arrow
+  direction and color identify the current state, not party vote share. Wider arrows
+  indicate larger estimated transition probabilities; counts reveal their supporting
+  sample sizes.</figcaption>
+</figure>
+
+<p>The diagram summarizes 237 transitions pooled across three series. It does not
+track individual voters, explain why outcomes changed, or establish causal effects.
+It also does not test whether one matrix is stable across series and historical
+periods.</p>
+
+<p>Start with $(D,R,L)=(0.55,0.40,0.05)$ among 1000 voters. The one- and two-step
+row-vector updates give:</p>
+
+<p><em>Table 3. Expected values under the fitted time-homogeneous model. Fractional
+counts are expectations, not predictions of a literal fractional voter.</em></p>
+
+<div class="table-scroll" role="region" tabindex="0" aria-label="Expected voting outcomes after one and two elections">
+
+  <table>
+    <thead>
+      <tr>
+        <th>Distribution</th>
+        <th style="text-align: right">Democratic</th>
+        <th style="text-align: right">Republican</th>
+        <th style="text-align: right">Libertarian</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Initial share</td>
+        <td style="text-align: right">0.550000</td>
+        <td style="text-align: right">0.400000</td>
+        <td style="text-align: right">0.050000</td>
+      </tr>
+      <tr>
+        <td>Share after one election</td>
+        <td style="text-align: right">0.370356</td>
+        <td style="text-align: right">0.379499</td>
+        <td style="text-align: right">0.250145</td>
+      </tr>
+      <tr>
+        <td>Share after two elections</td>
+        <td style="text-align: right">0.368657</td>
+        <td style="text-align: right">0.395258</td>
+        <td style="text-align: right">0.236085</td>
+      </tr>
+      <tr>
+        <td>Expected count after one election</td>
+        <td style="text-align: right">370.3558</td>
+        <td style="text-align: right">379.4990</td>
+        <td style="text-align: right">250.1452</td>
+      </tr>
+      <tr>
+        <td>Expected count after two elections</td>
+        <td style="text-align: right">368.6569</td>
+        <td style="text-align: right">395.2577</td>
+        <td style="text-align: right">236.0854</td>
+      </tr>
+    </tbody>
+  </table>
+
+</div>
+
+<p>The corrected stationary distribution is</p>
+
+\[\boldsymbol\pi=(0.3625011,\ 0.4015452,\ 0.2359537).\]
+
+<p>It satisfies $\boldsymbol\piP=\boldsymbol\pi$ to numerical tolerance. The earlier
+values $(0.346,0.462,0.192)$ belong to the incorrectly normalized matrix, so I
+removed them along with the forecasts derived from that matrix.</p>
+
+<figure>
+  <img src="/assets/images/markov-chains/voting-convergence.png" width="1800" height="1400" loading="lazy" alt="Two panels. Party shares from the initial distribution rapidly approach the stationary values. Total variation distance to the stationary distribution falls from about 0.187 toward zero." />
+  <figcaption>Figure 3. The fitted voting matrix is irreducible and aperiodic, so
+  these distributions converge. The second panel uses total variation distance,
+  $\frac12\sum_i|\mu_{n,i}-\pi_i|$; numerical distance at step 30 is
+  $8.60\times10^{-16}$.</figcaption>
+</figure>
+
+<p>The stationary state entropy is 1.550853 bits, while the entropy rate is 1.457631
+bits per election. Knowing the current outcome therefore reduces next-outcome
+uncertainty under this fitted model. That is a statement about the model’s
+conditional distributions, not evidence that individual voters follow fixed
+transition probabilities over this long historical span.</p>
+
+<h3 id="2-mood-retain-the-correct-answer-improve-the-solver-and-display">2. Mood: retain the correct answer, improve the solver and display</h3>
+
+<p>The earlier mood matrix was already correct:</p>
+
+\[P=\begin{pmatrix}
+0.7&amp;0.2&amp;0.1\\
+0.4&amp;0.3&amp;0.3\\
+0.2&amp;0.4&amp;0.4
+\end{pmatrix},\]
+
+<p>with rows and columns ordered cheerful, so-so, gloomy. Solving stationary balance
+and normalization gives</p>
+
+\[\boldsymbol\pi=(0.5084746,\ 0.2711864,\ 0.2203390).\]
+
+<p>The proportion of time cheerful is therefore 0.51 when rounded to two decimal
+places. This answer was correct in the earlier work.</p>
+
+<p>The old helper claimed to accept a matrix but rejected matrix inputs, did not
+check row sums or nonfinite entries, and implied that valid boundary values zero
+and one were errors. It also returned one stationary answer without discussing
+chains for which stationarity is not unique. The replacement accepts a numeric
+matrix, permits zero and one, checks every row, requires irreducibility for a
+unique answer, and verifies $\boldsymbol\piP=\boldsymbol\pi$.</p>
+
+<figure>
+  <img src="/assets/images/markov-chains/mood-stationary-distribution.png" width="1800" height="1400" loading="lazy" alt="Mood probabilities after a cheerful start converge to cheerful 0.5085, so-so 0.2712, and gloomy 0.2203. Adjacent bars encode and label the same stationary proportions." />
+  <figcaption>Figure 4. Starting cheerful changes the early distribution but not
+  the stationary solution. Labeled bars replace font-dependent icons whose sizes
+  were difficult to compare.</figcaption>
+</figure>
+
+<p>A seeded 100,000-day path supplies an independent stochastic check. Its observed
+fractions were 0.50791 cheerful, 0.27088 so-so, and 0.22121 gloomy, respectively
+0.000565, 0.000306, and 0.000871 away from stationary in absolute terms. A single
+simulation does not prove the algebra, and consecutive moods are dependent, but
+this level of agreement is consistent with the exact solve.</p>
+
+<h3 id="3-poisson-deliveries-interval-counts-and-waiting-times">3. Poisson deliveries: interval counts and waiting times</h3>
+
+<p>Suppose deliveries form a Poisson process at rate $\lambda=2$ per hour. The
+11am–2pm interval lasts three hours, so its count has mean $\lambda t=6$ and</p>
+
+\[P(N=0)=e^{-6}=0.002478752.\]
+
+<p>From 1pm to 5pm, the expected count is $2\times4=8$. Starting at 1pm, the expected
+wait for the seventh delivery is $7/2=3.5$ hours, placing its expected arrival
+time at 4:30pm. The seventh actual arrival is random; 4:30pm is not a schedule.</p>
+
+<figure>
+  <img src="/assets/images/markov-chains/poisson-and-entropy.png" width="1800" height="1400" loading="lazy" alt="A Poisson probability mass function with mean six, and a binary entropy curve peaking at one bit when outcomes are equally likely. A marked point at probability 0.2 has entropy 0.7219 bits." />
+  <figcaption>Figure 5. The top panel shows the full count distribution behind the
+  delivery calculations. The bottom panel shows why certainty has zero entropy and
+  equal binary probabilities maximize it.</figcaption>
+</figure>
+
+<h3 id="4-entropy-and-a-prefix-code">4. Entropy and a prefix code</h3>
+
+<p>Ross’s four-outcome example uses probabilities $(1/2,1/4,1/8,1/8)$. Its entropy is</p>
+
+\[H=\frac12(1)+\frac14(2)+2\left[\frac18(3)\right]=1.75\text{ bits}.\]
+
+<p>The prefix code below is instantaneously decodable because no codeword begins
+another codeword. Its expected length also equals 1.75 bits.</p>
+
+<p><em>Table 4. Surprise, codewords, and contributions to expected code length.</em></p>
+
+<div class="table-scroll" role="region" tabindex="0" aria-label="Entropy and prefix code example">
+
+  <table>
+    <thead>
+      <tr>
+        <th style="text-align: right">Probability</th>
+        <th style="text-align: right">Surprise (bits)</th>
+        <th style="text-align: center">Codeword</th>
+        <th style="text-align: right">Code length</th>
+        <th style="text-align: right">Probability × length</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td style="text-align: right">1/2</td>
+        <td style="text-align: right">1</td>
+        <td style="text-align: center"><code class="language-plaintext highlighter-rouge">0</code></td>
+        <td style="text-align: right">1</td>
+        <td style="text-align: right">0.500</td>
+      </tr>
+      <tr>
+        <td style="text-align: right">1/4</td>
+        <td style="text-align: right">2</td>
+        <td style="text-align: center"><code class="language-plaintext highlighter-rouge">10</code></td>
+        <td style="text-align: right">2</td>
+        <td style="text-align: right">0.500</td>
+      </tr>
+      <tr>
+        <td style="text-align: right">1/8</td>
+        <td style="text-align: right">3</td>
+        <td style="text-align: center"><code class="language-plaintext highlighter-rouge">110</code></td>
+        <td style="text-align: right">3</td>
+        <td style="text-align: right">0.375</td>
+      </tr>
+      <tr>
+        <td style="text-align: right">1/8</td>
+        <td style="text-align: right">3</td>
+        <td style="text-align: center"><code class="language-plaintext highlighter-rouge">111</code></td>
+        <td style="text-align: right">3</td>
+        <td style="text-align: right">0.375</td>
+      </tr>
+      <tr>
+        <td style="text-align: right"><strong>Total</strong></td>
+        <td style="text-align: right"> </td>
+        <td style="text-align: center"> </td>
+        <td style="text-align: right"> </td>
+        <td style="text-align: right"><strong>1.750 bits</strong></td>
+      </tr>
+    </tbody>
+  </table>
+
+</div>
+
+<p>For a binary symmetric channel with independent transmission error probability
+0.2, sending one bit three times and taking a majority vote fails with three
+errors or exactly two errors:</p>
+
+\[P(\text{decoding error})=0.2^3+3(0.2^2)(0.8)=0.104.\]
+
+<p>Repetition lowers this particular error probability from 0.2 to 0.104 at the cost
+of transmitting three times as many bits. Neither calculation says that every
+message or channel becomes reliable through repetition alone.</p>
+
+<h2 id="application-bayesian-data-augmentation-for-incomplete-covid-data">Application: Bayesian data augmentation for incomplete COVID data</h2>
+
+<p>McCulloh, Kiernan, and Kent’s 2020 paper addresses a different problem from the
+fully observed examples above. It treats the epidemic as a latent stochastic
+process and reported deaths as incomplete observations. I reviewed the method and
+its reported results; I did not rerun their model because the supplied material
+does not include the raw data or fitted objects needed for reproduction.</p>
+
+<h3 id="the-latent-process-and-the-observation-process">The latent process and the observation process</h3>
+
+<p>The model has susceptible, exposed, infected, recovered, and dead compartments
+(SEIRD). New exposures move people from S to E, exposed people move to I, and
+infected people move to R or D. Exponential waiting times give the latent process
+Markov jump dynamics. Unlike a small finite-state chain, this state vector contains
+population counts and evolves in continuous time.</p>
+
+<p><em>Table 5. The paper’s compartment flows. Only some consequences of these flows are
+observed.</em></p>
+
+<div class="table-scroll" role="region" tabindex="0" aria-label="SEIRD compartment flows">
+
+  <table>
+    <thead>
+      <tr>
+        <th>Transition</th>
+        <th>Interpretation</th>
+        <th>Role in the inference problem</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>S → E</td>
+        <td>New exposure</td>
+        <td>Latent cumulative incidence used to estimate transmission</td>
+      </tr>
+      <tr>
+        <td>E → I</td>
+        <td>Progression to the infected compartment</td>
+        <td>Latent progression governed by the serial-interval assumption</td>
+      </tr>
+      <tr>
+        <td>I → R</td>
+        <td>Recovery</td>
+        <td>Latent recovery governed by the recovery-time assumption</td>
+      </tr>
+      <tr>
+        <td>I → D</td>
+        <td>Death after infection</td>
+        <td>Underlying death incidence linked to reported deaths</td>
+      </tr>
+    </tbody>
+  </table>
+
+</div>
+
+<p>The observation model links reported deaths to latent death incidence using a
+negative-binomial distribution with a death-detection probability and
+overdispersion. This is important: reported cases are not equated with true
+infections, and even deaths are not assumed to be completely recorded.</p>
+
+<p><em>Table 6. What the paper observes, fixes, and infers.</em></p>
+
+<div class="table-scroll" role="region" tabindex="0" aria-label="Observed and inferred epidemic quantities">
+
+  <table>
+    <thead>
+      <tr>
+        <th>Quantity</th>
+        <th>Status</th>
+        <th>Meaning</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Reported death counts</td>
+        <td>Observed, with an error model</td>
+        <td>Data used to constrain latent paths</td>
+      </tr>
+      <tr>
+        <td>SEIRD compartment paths</td>
+        <td>Latent</td>
+        <td>Plausible histories consistent with dynamics, observations, and priors</td>
+      </tr>
+      <tr>
+        <td>Initial conditions and introduction timing</td>
+        <td>Partly unknown</td>
+        <td>Needed because early unobserved infections affect later estimates</td>
+      </tr>
+      <tr>
+        <td>Transmission and effective reproduction number $R_t$</td>
+        <td>Estimated</td>
+        <td>Time-varying transmission under current conditions, not the basic $R_0$</td>
+      </tr>
+      <tr>
+        <td>Detection probability and several clinical time scales</td>
+        <td>Fixed in the paper</td>
+        <td>Historical assumptions rather than quantities learned anew from each series</td>
+      </tr>
+    </tbody>
+  </table>
+
+</div>
+
+<h3 id="what-data-augmentation-adds">What data augmentation adds</h3>
+
+<p>Let $\mathbf y$ denote observed deaths, $\mathbf z$ the latent incidence paths,
+and $\boldsymbol\theta$ unknown parameters and initial conditions. The central
+posterior factorization is schematically</p>
+
+\[p(\mathbf z,\boldsymbol\theta\mid\mathbf y)
+\propto p(\mathbf y\mid\mathbf z,\boldsymbol\theta)
+\,p(\mathbf z\mid\boldsymbol\theta)\,p(\boldsymbol\theta).\]
+
+<p>Data augmentation treats plausible latent paths as unknowns rather than pretending
+that reported cases enumerate infections. Sampling those paths together with
+parameters allows uncertainty about the hidden epidemic to enter the estimates.
+The paper reports maximum a posteriori (MAP) estimates obtained with the <code class="language-plaintext highlighter-rouge">stemr</code>
+R package.</p>
+
+<p>There are two roles for Markov ideas here. The <strong>epidemic process</strong> is Markov
+because its next transition rates depend on its current compartment state. The
+<strong>Markov chain Monte Carlo</strong> computation constructs a chain over unknown paths and
+parameters to perform Bayesian inference. MCMC is the inference algorithm; it is
+not the epidemic’s transition matrix.</p>
+
+<h3 id="why-linear-noise-approximation-is-needed">Why linear noise approximation is needed</h3>
+
+<p>Summing over every latent path through a large population state space is
+computationally intractable. The paper uses linear noise approximation (LNA) to
+approximate one-step conditional transition densities. Conceptually, it expands
+around a deterministic ordinary-differential-equation trajectory and retains a
+Gaussian description of local stochastic fluctuations. Restarting the approximation
+within observation intervals limits how far it must extrapolate.</p>
+
+<p>This reduces computation, but it does not recover the exact hidden history. Its
+accuracy depends on the diffusion approximation and the system being large enough
+for local Gaussian behavior to be reasonable. LNA is a modeling and computational
+approximation on top of the observation assumptions.</p>
+
+<h3 id="historical-assumptions-and-reported-comparison">Historical assumptions and reported comparison</h3>
+
+<p>The paper fixes the following values in its Table I. They describe its 2020
+analysis and are not current clinical guidance.</p>
+
+<p><em>Table 7. Fixed inputs reported by McCulloh and colleagues. $R_t$ is estimated
+rather than fixed.</em></p>
+
+<div class="table-scroll" role="region" tabindex="0" aria-label="Historical COVID model assumptions">
+
+  <table>
+    <thead>
+      <tr>
+        <th>Input</th>
+        <th style="text-align: right">Paper’s value</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Serial interval</td>
+        <td style="text-align: right">5.1 days</td>
+      </tr>
+      <tr>
+        <td>Mean recovery time</td>
+        <td style="text-align: right">21 days</td>
+      </tr>
+      <tr>
+        <td>Mean time to death</td>
+        <td style="text-align: right">17.8 days</td>
+      </tr>
+      <tr>
+        <td>Observation overdispersion</td>
+        <td style="text-align: right">50</td>
+      </tr>
+      <tr>
+        <td>Introduction offset</td>
+        <td style="text-align: right">−25 days</td>
+      </tr>
+      <tr>
+        <td>Death-detection probability</td>
+        <td style="text-align: right">66%</td>
+      </tr>
+      <tr>
+        <td>Infection fatality rate</td>
+        <td style="text-align: right">1.3%</td>
+      </tr>
+    </tbody>
+  </table>
+
+</div>
+
+<p>For New York at the end of May 2020, the authors compare three infection estimates:</p>
+
+<p><em>Table 8. Values reported in the paper, not independently reproduced here.</em></p>
+
+<div class="table-scroll" role="region" tabindex="0" aria-label="Reported New York infection estimates">
+
+  <table>
+    <thead>
+      <tr>
+        <th>Source</th>
+        <th style="text-align: right">Estimated share infected</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Bayesian data-augmentation model</td>
+        <td style="text-align: right">10.8%</td>
+      </tr>
+      <tr>
+        <td>Approximately contemporaneous serology study</td>
+        <td style="text-align: right">12.3%</td>
+      </tr>
+      <tr>
+        <td>Public case tracking</td>
+        <td style="text-align: right">1.8%</td>
+      </tr>
+    </tbody>
+  </table>
+
+</div>
+
+<p>The model estimate is closer to that serology estimate than the public case count.
+This is a useful external comparison, not proof that either estimate is exact:
+serology has its own sampling and timing limitations, and the model depends on its
+fixed parameters and death-recording assumptions.</p>
+
+<p>The authors also discuss changes in behavior and government restrictions around
+turning points in estimated $R_t$. Those observations do not identify policy
+effects by themselves. Behavior, testing, reporting, and other responses change
+together, so a causal claim would need a design that addresses those confounders.</p>
+
+<h2 id="validation">Validation</h2>
+
+<p>The complete script and the R block above were executed with R 4.6.1. The checks
+include:</p>
+
+<ul>
+  <li>all transition probabilities are finite and every row sums to one;</li>
+  <li>the voting counts total 237, with row totals 87, 95, and 55;</li>
+  <li>repeated multiplication agrees with binary-exponentiation matrix powers;</li>
+  <li>$P^5=P^2P^3$ agrees to numerical tolerance;</li>
+  <li>one- and two-election propagation agree when computed by successive updates and
+matrix powers;</li>
+  <li>both stationary solutions are nonnegative, sum to one, and satisfy stationary
+balance;</li>
+  <li>the periodic two-state chain returns $(0.5,0.5)$ while its certain-start path
+continues alternating;</li>
+  <li>the Poisson, prefix-code, and majority-decoding answers agree with their exact
+expressions;</li>
+  <li>all five generated figures were inspected for labels, orientation, and numerical
+consistency with the tables.</li>
+</ul>
+
+<p>These checks test implementation and internal consistency. They do not establish
+that the historical voting process is time homogeneous or that a compartment model
+matches an epidemic without additional data checks.</p>
+
+<h2 id="error-uncertainty-and-trade-offs">Error, uncertainty, and trade-offs</h2>
+
+<p>Transition estimates are sample estimates. The voting matrix pools 237 adjacent
+pairs, but each conditional row has only 87, 95, or 55 observations. The 11
+Libertarian-to-Libertarian pairs support a point estimate of 0.2, not high
+precision. Zero observed transitions would produce a zero maximum-likelihood
+estimate even when a small true probability remains plausible. A Bayesian row
+model or an appropriate interval method would make that uncertainty more visible,
+but would also require explicit priors and attention to dependence between series.</p>
+
+<p>The time span is a bigger modeling concern. A single transition matrix from 1861
+to 2019 assumes stable conditional probabilities across very different political
+conditions. Pooling three aggregate series adds observations only by imposing
+another assumption. Forecasts are conditional calculations under those choices,
+not evidence that the choices are empirically adequate.</p>
+
+<p>Simulation and exact linear algebra answer different questions. Matrix powers give
+deterministic distributions under a fitted model. Simulation shows plausible path
+variation and supplies a numerical check, but its random fluctuations can mask an
+error if only a few paths are inspected. For MCMC inference, apparent convergence
+also requires diagnostics; a completed run alone is not enough.</p>
+
+<p>LNA trades exact path treatment for a tractable approximation. That can make an
+otherwise inaccessible partially observed model practical, but approximation error
+must be considered alongside observation error, prior sensitivity, and structural
+assumptions.</p>
+
+<h2 id="pitfalls-and-limitations">Pitfalls and limitations</h2>
+
+<ul>
+  <li><strong>Normalizing marginal counts is not transition estimation.</strong> Use adjacent pairs
+and the current state’s row total.</li>
+  <li><strong>Rows and columns are easy to reverse.</strong> This page uses current states in rows
+and the update $\boldsymbol\mu_{n+1}=\boldsymbol\mu_nP$.</li>
+  <li><strong>Element-wise multiplication is not propagation.</strong> R uses <code class="language-plaintext highlighter-rouge">%*%</code> for matrix
+multiplication.</li>
+  <li><strong>Stationary is not synonymous with limiting.</strong> Periodicity can prevent
+convergence even when a unique stationary distribution exists.</li>
+  <li><strong>A stationary distribution is not a fixed state.</strong> The chain continues moving;
+only its distribution or long-run occupation fractions are stable.</li>
+  <li><strong>Poisson stationary increments are a different concept.</strong> They concern counts
+in equal-length intervals, not convergence of a growing count.</li>
+  <li><strong>State entropy is not entropy rate.</strong> The latter conditions on the current
+Markov state.</li>
+  <li><strong>Expected counts need not be integers.</strong> They are averages over model
+realizations, not exact vote totals.</li>
+  <li><strong>$R_t$ is not $R_0$.</strong> The effective reproduction number changes with current
+conditions; the basic reproduction number refers to a different baseline idea.</li>
+  <li><strong>MCMC is not the disease model.</strong> One is an inference algorithm; the other
+describes epidemic dynamics.</li>
+  <li><strong>Model-assisted estimates are not automatic ground truth.</strong> Incomplete data,
+approximation, and fixed assumptions remain part of the result.</li>
+</ul>
+
+<h2 id="practice">Practice</h2>
+
+<ul>
+  <li>Recompute the Democratic row from counts 43, 20, and 24, then verify that its
+probabilities sum to one.</li>
+  <li>Use the voting matrix to calculate the distribution after three elections and
+compare it with the stationary distribution.</li>
+  <li>Explain why the chain with $P=\bigl(\begin{smallmatrix}0&amp;1\1&amp;0\end{smallmatrix}\bigr)$
+has a stationary distribution but no limit from a certain start in A.</li>
+  <li>Calculate $H(0.5,0.5)$ and $H(0.8,0.2)$, then relate them to the binary entropy
+curve.</li>
+  <li>For a Poisson process with rate three per hour, find the probability of no event
+in 45 minutes and the expected wait for the fourth event.</li>
+  <li>Explain why an MCMC sample of latent epidemic paths does not make the observed
+case count complete.</li>
+</ul>
+
+<h2 id="further-exploration">Further exploration</h2>
+
+<ul>
+  <li>Estimate uncertainty for each transition row and compare alternative pooling
+assumptions rather than reporting only point estimates.</li>
+  <li>Study hitting times and absorption, which answer when a chain reaches a state
+rather than only where it settles.</li>
+  <li>Extend entropy rate to higher-order chains and compare their predictive gain with
+the cost of their larger state spaces.</li>
+  <li>Compare LNA with exact or particle-based inference on a small synthetic epidemic
+where the latent truth is known.</li>
+</ul>
+
+<h2 id="references">References</h2>
+
+<ul>
+  <li>Sheldon M. Ross (2020), <em>A First Course in Probability</em>, Tenth Edition, Global
+Edition, Pearson, Chapter 9, “Additional Topics in Probability,” §§9.1–9.4,
+printed pp. 442–459. ISBN 978-1-292-26920-7. Source for the Poisson process,
+Markov chains, entropy, and coding examples.</li>
+  <li>Ian McCulloh, Kevin Kiernan, and Trevor Kent (2020), “Improved Estimation of
+Daily COVID-19 Rate from Incomplete Data,” <em>2020 Fourth International Conference
+on Multimedia Computing, Networking and Applications (MCNA)</em>, IEEE. Source for
+the SEIRD data-augmentation model, LNA discussion, fixed assumptions, and the
+attributed New York comparison.</li>
+  <li>Jonathan Fintzi, Jon Wakefield, and Vladimir N. Minin (2020), “A linear noise
+approximation for stochastic epidemic models fit to partially observed incidence
+counts,” arXiv. Background reference identified in McCulloh et al. for the LNA
+method and <code class="language-plaintext highlighter-rouge">stemr</code>; the supplied paper, rather than a new model run, is the basis
+for this page’s numerical COVID statements.</li>
+  <li><a href="/assets/code/markov-chains.R">Base-R reproduction script for this page</a>, run
+with R 4.6.1. No additional R packages are required.</li>
+</ul>
+
+<h2 id="revision-notes">Revision notes</h2>
+
+<ul>
+  <li>Replaced marginal outcome normalization with 237 observed adjacent-election
+transitions and corrected the voting matrix, two forecasts, and stationary
+distribution.</li>
+  <li>Kept the correct mood answer of 0.51 cheerful, but replaced the incompatible
+matrix/vector input check, added probability and irreducibility validation, and
+replaced icon-sized output with labeled bars and convergence plots.</li>
+  <li>Added the Chapman–Kolmogorov check and an explicit periodic example separating
+stationary distributions from limiting behavior.</li>
+  <li>Added Poisson count and waiting-time examples, stationary entropy rate, a prefix
+code, and a majority-decoding calculation.</li>
+  <li>Added a dedicated reading of the COVID Bayesian data-augmentation paper,
+including observed versus latent quantities, LNA, historical assumptions,
+attributed results, and limits on causal interpretation. The original COVID fit
+was not rerun.</li>
+  <li>Added the voting transition diagram to show the direction, probability, and
+supporting count for each transition without implying individual voter tracking.</li>
+  <li>Preserved the original notebook as <code class="language-plaintext highlighter-rouge">A9_Turnier_F_original_backup.ipynb</code> and added
+the executed <code class="language-plaintext highlighter-rouge">A9_Turnier_F_enhanced_copy.ipynb</code>. It contains the corrected voting
+calculations, transition diagrams, matrix and stationary-distribution helpers,
+simulation, entropy, Poisson examples, and the COVID application note.</li>
+</ul>
+
+</article>
+
+  </main>
+  <footer class="site-footer">
+  <div class="container footer-inner">
+    <p>&copy; Finly Turnier — Built with Jekyll, hosted on GitHub Pages.</p>
+    <p class="footer-links">
+      <a href="mailto:finly.turnier@gmail.com">Email</a>
+      <a href="/resume/">Resume</a>
+    </p>
+  </div>
+</footer>
+
+</body>
+</html>
