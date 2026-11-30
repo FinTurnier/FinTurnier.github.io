@@ -86,7 +86,7 @@ clustering to collaborative filtering on sparse matrices. Earlier drafts of my
 movie-rating experiments used unmasked decompositions, dropped high-mean movies,
 and misread density histograms, while tuning cutoffs on the same split used for
 scoring. I rebuilt the analysis from scratch, derived the algebra behind each
-step, and validated every method on a strict holdout split of 20,000 ratings.
+step, and scored every model on the same untouched split of 20,000 ratings.
 The <a href="/assets/code/dimension-reduction-and-matrix-completion.py">Python script used for this page</a>
 and the accompanying <a href="/projects/netflix-rating-prediction/">Netflix rating prediction project</a>
 record the full pipeline.</p>
@@ -100,12 +100,13 @@ settings without labels, we still want to compress the data, find low-dimensiona
 structure, or group similar observations together without inventing structure
 that is not there.</p>
 
-<p>Collaborative filtering sits at the intersection of both problems. In a
-user-by-movie rating matrix, almost every cell is blank: each person watches
-only a tiny slice of the catalog, and users have no explicit demographic features.
-Filling in missing ratings is a matrix completion problem. Solving it well
-depends on low-rank factorization, explicit regularization, and choosing a
-decision rule that matches how predictions are scored.</p>
+<p>Collaborative filtering runs into both problems at once. In a user-by-movie
+rating matrix most cells are blank, because each person rates a small slice of
+the catalog, and there are no demographic features to fall back on. Filling in
+the blanks is a matrix completion problem. Doing it well takes a low-rank
+model, a penalty that stops that model from fitting noise, and a final decision
+rule that matches how predictions are scored. I underrated the last part when
+I started.</p>
 
 <h2 id="objectives">Objectives</h2>
 
@@ -135,18 +136,13 @@ unit hypercube sit at an average distance near $408$ rather than less than $1$.
 Real datasets stay tractable only because observations tend to cluster near a
 lower-dimensional subspace or curved manifold.</p>
 
-<p>Two broad tools exploit that hidden simplicity:</p>
-
-<ul>
-  <li><strong>Dimension reduction</strong> summarizes $p$ correlated features with $k \ll p$
-coordinates. Linear PCA rotates the coordinate axes to capture variance along
-orthogonal directions; kernel PCA does the same implicitly in a nonlinear
-feature space.</li>
-  <li><strong>Clustering and mixture models</strong> partition observations into $K$ groups
-($k$-means) or model the data density as a weighted sum of ellipsoidal
-Gaussians (GMMs), replacing hard assignments with posterior probabilities
-called responsibilities.</li>
-</ul>
+<p>Two families of methods use that structure. Dimension reduction summarizes
+$p$ correlated features with $k \ll p$ coordinates: linear PCA rotates the axes
+to line up with the directions of largest variance, and kernel PCA does the
+same in an implicit nonlinear feature space. Clustering and mixture models
+group the observations instead, either into $K$ hard clusters ($k$-means) or
+as a weighted sum of Gaussians (GMMs), where each point gets a probability of
+belonging to each component, called its responsibility.</p>
 
 <p>In a movie recommender, both ideas meet in latent factor space. Each user $u$
 gets a taste vector $p_u \in \mathbb{R}^k$ and each movie $i$ gets a factor
@@ -190,8 +186,9 @@ is</p>
 
 <p>where $V_k$ consists of the top $k$ eigenvectors of the tiny $p \times p$ Gram
 matrix $X^\top X$. One symmetric eigendecomposition of a $380 \times 380$ matrix
-produces the exact same rank-$k$ projection as sparse SVD on the full
-$18{,}364 \times 380$ matrix, cutting per-step runtime to milliseconds.</p>
+produces the same rank-$k$ projection as sparse SVD on the full
+$18{,}364 \times 380$ matrix. In my runs, four ranks of 20 iterations each
+took <code class="language-plaintext highlighter-rouge">4.6 s</code> in total.</p>
 
 <h3 id="incremental-pca-and-kernel-pca">Incremental PCA and kernel PCA</h3>
 
@@ -265,18 +262,19 @@ $\phi = \sum_{k=1}^K \sum_{x \in C_k} \lVert x - c_k \rVert_2^2$. Three
 refinements make it practical at scale:</p>
 
 <ul>
-  <li><strong>$k$-means++ seeding</strong> (Arthur &amp; Vassilvitskii, 2007) selects the first
-center uniformly at random and each subsequent center with probability
-proportional to $D(x)^2$ (the squared distance to the nearest chosen center),
-achieving an expected initial potential bounded by $8(\ln K + 2)\phi_{\text{OPT}}$.</li>
-  <li><strong>Triangle-inequality acceleration</strong> (Elkan, 2003) keeps lower and upper
-distance bounds per point and center. Whenever $d(c, c’) \ge 2\,d(x, c)$, the
-triangle inequality guarantees $d(x, c’) \ge d(x, c)$ without computing
-$d(x, c’)$, yielding exact Lloyd updates with far fewer distance evaluations.</li>
-  <li><strong>Mini-batch $k$-means</strong> (Sculley, 2010) samples small batches $M$ of size $b$
-per step and takes per-center decaying gradient steps $c \leftarrow (1-\eta)c + \eta x$
-with $\eta = 1 / v[c]$, cutting runtime by orders of magnitude on large sets
-at a minor cost in final inertia.</li>
+  <li>$k$-means++ seeding (Arthur &amp; Vassilvitskii, 2007) picks the first center
+uniformly at random and each later center with probability proportional to
+$D(x)^2$, the squared distance to the nearest center chosen so far. The
+expected starting WCSS is then at most $8(\ln K + 2)\phi_{\text{OPT}}$.</li>
+  <li>Elkan’s algorithm (2003) keeps upper and lower distance bounds for each point
+and center. If $d(c, c’) \ge 2\,d(x, c)$, the triangle inequality gives
+$d(x, c’) \ge d(x, c)$, so $d(x, c’)$ never has to be computed. The updates
+are still exact Lloyd updates, with far fewer distance evaluations.</li>
+  <li>Mini-batch $k$-means (Sculley, 2010) draws a small batch of size $b$ at each
+step and moves each center toward its assigned points with a decaying step,
+$c \leftarrow (1-\eta)c + \eta x$ where $\eta = 1 / v[c]$ and $v[c]$ counts
+the points assigned to $c$ so far. Sculley reports runtimes orders of
+magnitude lower on large data, at a small cost in final WCSS.</li>
 </ul>
 
 <p>Gaussian mixture models (GMMs) generalize $k$-means to soft probabilistic
@@ -300,12 +298,12 @@ threshold) flag structural outliers.</p>
 <p>Squared error (RMSE) is minimized by the conditional expectation
 $E[R \mid u, i]$. By contrast, exact-match classification accuracy maximizes
 expected indicator reward $\mathbf{1}{\hat{y} = R}$, whose Bayes-optimal
-decision is the <strong>conditional mode</strong>:</p>
+decision is the conditional mode:</p>
 
 \[\hat{y}_{\text{acc}}(u,i) = \arg\max_{c \in \{1,2,3,4,5\}} P(R = c \mid u, i).\]
 
 <p>Because movie ratings are noisy, conditional expectations concentrate near the
-center of the 1–5 scale ($3.0$ to $4.0$). Rounding $E[R \mid u, i]$ to the
+center of the 1–5 scale, mostly between 3 and 4. Rounding $E[R \mid u, i]$ to the
 nearest integer collapses extreme ratings (<code class="language-plaintext highlighter-rouge">1</code>, <code class="language-plaintext highlighter-rouge">2</code>, and <code class="language-plaintext highlighter-rouge">5</code>). Even a polarized
 viewer who alternates between <code class="language-plaintext highlighter-rouge">1</code> and <code class="language-plaintext highlighter-rouge">5</code> has an average near <code class="language-plaintext highlighter-rouge">3</code> and would
 almost never receive a <code class="language-plaintext highlighter-rouge">5</code> under standard rounding. Turning continuous factor
@@ -319,12 +317,11 @@ used a three-way split of the 7,382,072 observed ratings across 128,699 users
 and 380 movies (<code class="language-plaintext highlighter-rouge">84.91%</code> overall matrix missingness):</p>
 
 <ol>
-  <li><strong>Split without leakage.</strong> Sample 20,000 observed ratings from the 18,364
-prediction-target users (each having at least 10 ratings) as the untouched
-<strong>holdout set $H$</strong>, and 40,000 observed ratings from the same user pool as
-the <strong>calibration set $C$</strong>. Fit all matrix models on the remaining 7,322,072
-training ratings.</li>
-  <li><strong>Fit matrix models on Train.</strong>
+  <li>Split without leakage. From the 18,364 users in the prediction set, take
+those with at least 10 ratings and sample 20,000 of their observed ratings
+as the untouched holdout set $H$, plus 40,000 more as the calibration set
+$C$. Fit all matrix models on the remaining 7,322,072 training ratings.</li>
+  <li>Fit matrix models on Train.
     <ul>
       <li>Baseline: rank-3 Hard-Impute SVD (3 iterations, movie-mean init).</li>
       <li>Multi-rank Hard-Impute ensemble: average 20-iteration fits across
@@ -335,17 +332,17 @@ rank-20 weighted-$\lambda$ ALS on residuals $e_{ui}$ for 12 iterations,
 selecting $\lambda \in {0.05, 0.10, 0.15}$ by RMSE on $C$.</li>
     </ul>
   </li>
-  <li><strong>Discretize scores on $C$.</strong> Compare rounding at ${1.5,2.5,3.5,4.5}$,
+  <li>Discretize scores on $C$. Compare rounding at ${1.5,2.5,3.5,4.5}$,
 fixed quantile edges <code class="language-plaintext highlighter-rouge">[0, 0.01, 0.04, 0.43, 0.83, 1]</code>, coordinate-searched
 cutoffs tuned on $C$, and two conditional-mode classifiers (<code class="language-plaintext highlighter-rouge">LogisticRegression</code>
 and <code class="language-plaintext highlighter-rouge">HistGradientBoostingClassifier</code>) trained on $C$ using out-of-sample
 Hard-Impute scores, ALS scores, and Dirichlet-smoothed user/movie rating
 histograms ($\alpha = 5$). Pick the classifier by 5-fold stratified CV on $C$.</li>
-  <li><strong>Analyze unsupervised movie structure.</strong> Compare linear PCA, kernel PCA
+  <li>Analyze unsupervised movie structure. Compare linear PCA, kernel PCA
 (<code class="language-plaintext highlighter-rouge">fit_inverse_transform=True</code>), and incremental PCA on metadata and ratings,
 then cluster the 10-D PCA projection of the learned ALS movie factors $Q$
 with $k$-means and GMMs.</li>
-  <li><strong>Final refit.</strong> Return $H$ to training, refit all matrix models on
+  <li>Final refit. Return $H$ to training, refit all matrix models on
 observed ratings outside $C$, retrain the chosen conditional-mode classifier
 on $C$, and predict the 20,000 missing test entries.</li>
 </ol>
@@ -419,8 +416,10 @@ movie effects are estimated with low variance. Target users have a median of
   on thousands of ratings, while individual users rate far fewer films.</figcaption>
 </figure>
 
-<p>When plotting actual versus predicted distributions with <code class="language-plaintext highlighter-rouge">Series.hist(density=True)</code>,
-default 10 bins scale bar heights by <code class="language-plaintext highlighter-rouge">1 / bin_width</code> so total area equals <code class="language-plaintext highlighter-rouge">1</code>.
+<p>My first version of the actual-versus-predicted plot used
+<code class="language-plaintext highlighter-rouge">Series.hist(density=True)</code>, and one bar came out at <code class="language-plaintext highlighter-rouge">1.77</code>, which is not a
+possible share. With <code class="language-plaintext highlighter-rouge">density=True</code> and the default 10 bins, matplotlib divides
+each bar by its bin width so the total area equals <code class="language-plaintext highlighter-rouge">1</code>.
 Because the baseline never predicts <code class="language-plaintext highlighter-rouge">1</code>, its range shrinks from <code class="language-plaintext highlighter-rouge">[1, 5]</code> (width
 <code class="language-plaintext highlighter-rouge">0.40</code>) to <code class="language-plaintext highlighter-rouge">[2, 5]</code> (width <code class="language-plaintext highlighter-rouge">0.30</code>). Its <code class="language-plaintext highlighter-rouge">53.1%</code> share of <code class="language-plaintext highlighter-rouge">4</code>s plots at height
 <code class="language-plaintext highlighter-rouge">1.77</code>, and its bars shift off-grid relative to the actual ratings. Using one
@@ -437,10 +436,11 @@ bin per integer rating restores true class proportions summing to <code class="l
 <h3 id="example-2-hard-impute-rank-overfitting-vs-ensemble-averaging">Example 2: Hard-Impute rank overfitting vs. ensemble averaging</h3>
 
 <p>Running Hard-Impute for 20 iterations across ranks $k \in {3, 5, 10, 20}$
-exposes the classic bias-variance trade-off. Training RMSE drops monotonically
-for every rank (<code class="language-plaintext highlighter-rouge">0.712</code> at $k=20$, iteration 20), yet holdout $H$ RMSE for $k=10$
-and $k=20$ bottoms out early and then climbs to <code class="language-plaintext highlighter-rouge">0.9634</code> and <code class="language-plaintext highlighter-rouge">1.0492</code> as the
-unpenalized factors memorize noise in the filled cells. Averaging the four
+shows the bias-variance trade-off plainly. Training RMSE falls at every
+iteration for every rank, fastest at $k=20$. Holdout RMSE for $k=10$ and
+$k=20$ bottoms out after a few iterations and then climbs, ending at <code class="language-plaintext highlighter-rouge">0.9634</code>
+and <code class="language-plaintext highlighter-rouge">1.0492</code>, because the unpenalized fit starts chasing noise in the observed
+ratings and carries it into the filled cells. Averaging the four
 completed matrices acts as crude variance reduction, dropping holdout RMSE to
 <code class="language-plaintext highlighter-rouge">0.9274</code> (<code class="language-plaintext highlighter-rouge">0.4193</code> rounded accuracy) and beating every single rank.</p>
 
@@ -456,23 +456,22 @@ completed matrices acts as crude variance reduction, dropping holdout RMSE to
 
 <p>Fitting global and shrunk biases across all 7.32 million training ratings gives
 <code class="language-plaintext highlighter-rouge">0.9671</code> RMSE (<code class="language-plaintext highlighter-rouge">0.3986</code> rounded accuracy). Adding rank-20 weighted-$\lambda$
-ALS on the residuals and picking $\lambda = 0.1$ on calibration set $C$ (C RMSE
-<code class="language-plaintext highlighter-rouge">0.9296</code> vs <code class="language-plaintext highlighter-rouge">0.9527</code> at <code class="language-plaintext highlighter-rouge">0.05</code> and <code class="language-plaintext highlighter-rouge">0.9460</code> at <code class="language-plaintext highlighter-rouge">0.15</code>) brings holdout $H$ RMSE
-to <code class="language-plaintext highlighter-rouge">0.9261</code> (<code class="language-plaintext highlighter-rouge">0.4183</code> rounded accuracy).</p>
+ALS on the residuals, with $\lambda = 0.1$ chosen as the lowest-RMSE value on
+calibration set $C$, brings holdout $H$ RMSE to <code class="language-plaintext highlighter-rouge">0.9261</code> (<code class="language-plaintext highlighter-rouge">0.4183</code> rounded
+accuracy).</p>
 
-<p>Switching from rounding to exact-match discretization delivers the largest gain:</p>
+<p>The bigger gain comes from replacing rounding:</p>
 
 <ul>
-  <li>Applying the fixed quantile cuts <code class="language-plaintext highlighter-rouge">[0, 0.01, 0.04, 0.43, 0.83, 1]</code> boosts
+  <li>The fixed quantile cuts <code class="language-plaintext highlighter-rouge">[0, 0.01, 0.04, 0.43, 0.83, 1]</code> raise
 Hard-Impute ensemble accuracy from <code class="language-plaintext highlighter-rouge">0.4193</code> to <code class="language-plaintext highlighter-rouge">0.4323</code> and Biases + ALS from
 <code class="language-plaintext highlighter-rouge">0.4183</code> to <code class="language-plaintext highlighter-rouge">0.4350</code>, without changing the underlying continuous scores.</li>
   <li>Tuning four scalar cutoffs by coordinate search on $C$ reaches <code class="language-plaintext highlighter-rouge">0.4346</code> on $H$
 for ALS (thresholds <code class="language-plaintext highlighter-rouge">[2.194, 2.506, 3.517, 4.123]</code>).</li>
   <li>Training a multinomial logistic regression on $C$ using the out-of-sample
 Hard-Impute scores, ALS score, and smoothed user/movie rating histograms
-achieves <code class="language-plaintext highlighter-rouge">0.4427</code> 5-fold CV accuracy on $C$ (ahead of gradient-boosted trees
-at <code class="language-plaintext highlighter-rouge">0.4398</code>) and <strong><code class="language-plaintext highlighter-rouge">0.4417</code> accuracy on the untouched holdout $H$</strong> (<code class="language-plaintext highlighter-rouge">0.4410</code>
-for the boosted classifier).</li>
+reaches <code class="language-plaintext highlighter-rouge">0.4427</code> 5-fold CV accuracy on $C$ (gradient-boosted trees: <code class="language-plaintext highlighter-rouge">0.4398</code>)
+and <code class="language-plaintext highlighter-rouge">0.4417</code> on the untouched holdout $H$ (boosted: <code class="language-plaintext highlighter-rouge">0.4410</code>).</li>
 </ul>
 
 <figure>
@@ -484,46 +483,47 @@ for the boosted classifier).</li>
   the single most probable class.</figcaption>
 </figure>
 
-<p>After refitting on Train + $H$ (leaving $C$ out so the classifier receives
-unbiased out-of-sample inputs) and re-training the logistic mode model on $C$,
+<p>After refitting on Train + $H$ (leaving $C$ out so the classifier still sees
+out-of-sample inputs) and retraining the logistic mode model on $C$,
 the final 20,000 test predictions match the holdout class profile (<code class="language-plaintext highlighter-rouge">1</code>: <code class="language-plaintext highlighter-rouge">1.53%</code>,
 <code class="language-plaintext highlighter-rouge">2</code>: <code class="language-plaintext highlighter-rouge">2.22%</code>, <code class="language-plaintext highlighter-rouge">3</code>: <code class="language-plaintext highlighter-rouge">34.51%</code>, <code class="language-plaintext highlighter-rouge">4</code>: <code class="language-plaintext highlighter-rouge">43.36%</code>, <code class="language-plaintext highlighter-rouge">5</code>: <code class="language-plaintext highlighter-rouge">18.39%</code>).</p>
 
 <figure>
   <img src="/assets/images/dimension-reduction/final-actual-vs-predicted.png" width="813" height="461" loading="lazy" alt="Bar chart comparing observed rating shares (n=7,382,072) with final conditional-mode submission shares (n=20,000) across ratings 1 through 5." />
   <figcaption>Figure 5. Final conditional-mode submission distribution against all
-  observed ratings. A Bayes-optimal mode predictor concentrates on 3, 4, and 5
-  while under-predicting minority classes 1 and 2.</figcaption>
+  observed ratings. Picking the most probable class puts nearly all predictions
+  on 3, 4, and 5 and predicts 1 and 2 far less often than they occur.</figcaption>
 </figure>
 
 <h3 id="example-4-unsupervised-structure-in-metadata-and-learned-movie-factors">Example 4: Unsupervised structure in metadata and learned movie factors</h3>
 
-<p>Even though the recommender never touches <code class="language-plaintext highlighter-rouge">movies.csv</code>, applying PCA, kernel
-PCA, $k$-means, and GMMs to metadata and the learned 20-D ALS movie matrix $Q$
-illuminates what the latent dimensions actually represent.</p>
+<p>The recommender never uses <code class="language-plaintext highlighter-rouge">movies.csv</code>, but running PCA, kernel PCA,
+$k$-means, and GMMs on the metadata and on the learned 20-D ALS movie matrix
+$Q$ shows what the latent dimensions pick up.</p>
 
-<ul>
-  <li><strong>Metadata PCA vs. kernel PCA:</strong> On 27 standardized metadata features
-(log-transformed count/budget/revenue/popularity plus 20 genres), variance is
-spread smoothly with 15 components needed for <code class="language-plaintext highlighter-rouge">80%</code> variance (<code class="language-plaintext highlighter-rouge">PC1 = 13%</code>
-capturing popularity/budget scale, <code class="language-plaintext highlighter-rouge">PC2 = 11%</code> contrasting drama/runtime with
-comedy). Comparing 2-D reconstruction MSE, linear PCA (<code class="language-plaintext highlighter-rouge">0.7318</code>) outperforms
-RBF kernel PCA with learned kernel ridge pre-images (<code class="language-plaintext highlighter-rouge">0.8304</code>, $\gamma = 0.04$),
-indicating mostly linear correlation structure in the catalog table.</li>
-  <li><strong>Incremental PCA subspace check:</strong> Fitting 10-component <code class="language-plaintext highlighter-rouge">IncrementalPCA</code> in
-batches of 2,000 users on the mean-filled rating matrix reproduces the leading
-directions of batch PCA, with principal-angle cosines <code class="language-plaintext highlighter-rouge">[0.9998, 0.9987,
-0.9983, 0.9979, 0.9929]</code> on the first five components before trailing near-equal
-eigenvalues rotate (<code class="language-plaintext highlighter-rouge">0.1179</code> on component 10).</li>
-  <li><strong>Interpreting ALS factor PCs:</strong> Rotating $Q$ via PCA orders latent taste axes
-by variance (<code class="language-plaintext highlighter-rouge">66.0%</code> in the top 10 PCs). <code class="language-plaintext highlighter-rouge">Factor PC1</code> contrasts <em>The Wedding
-Planner</em>, <em>Jingle All the Way</em>, <em>Collateral Damage</em>, and <em>Congo</em> against
-<em>The Life Aquatic with Steve Zissou</em>, <em>Eternal Sunshine of the Spotless Mind</em>,
-<em>Primer</em>, and <em>Northfork</em>. <code class="language-plaintext highlighter-rouge">Factor PC2</code> separates <em>Braveheart</em> and <em>A Beautiful
-Mind</em> from <em>Freddy Got Fingered</em>, while <code class="language-plaintext highlighter-rouge">Factor PC3</code> separates slow arthouse
-drama (<em>Solaris</em>, <em>Morvern Callar</em>, <em>Cries and Whispers</em>) from broad comedy
-(<em>Tank Girl</em>, <em>Dogma</em>, <em>Little Nicky</em>).</li>
-</ul>
+<p>On 27 standardized metadata features (year, vote average, runtime,
+log-scaled vote count, popularity, revenue, and budget, plus 20 genre flags),
+variance is spread out: 15 components are needed to reach <code class="language-plaintext highlighter-rouge">80%</code>. PC1 is a
+scale axis, with vote count, popularity, budget, and revenue loading together,
+and PC2 contrasts drama and running time with comedy. For 2-D reconstruction,
+linear PCA (MSE <code class="language-plaintext highlighter-rouge">0.7318</code>) beats RBF kernel PCA with a learned kernel ridge
+pre-image (<code class="language-plaintext highlighter-rouge">0.8304</code>, $\gamma = 0.04$), which suggests the correlations in the
+catalog table are mostly linear.</p>
+
+<p>Fitting a 10-component <code class="language-plaintext highlighter-rouge">IncrementalPCA</code> in batches of 2,000 users on the
+mean-filled rating matrix reproduces the leading directions of batch PCA. The
+principal-angle cosines for the first five components are <code class="language-plaintext highlighter-rouge">[0.9998, 0.9987,
+0.9983, 0.9979, 0.9929]</code>. The trailing components have near-equal eigenvalues,
+so batching rotates them freely (cosine <code class="language-plaintext highlighter-rouge">0.1179</code> on component 10).</p>
+
+<p>Rotating $Q$ with PCA orders the taste axes by variance (<code class="language-plaintext highlighter-rouge">66.0%</code> in the top 10
+PCs). <code class="language-plaintext highlighter-rouge">Factor PC1</code> puts <em>The Wedding Planner</em>, <em>Jingle All the Way</em>,
+<em>Collateral Damage</em>, and <em>Congo</em> at one end and <em>The Life Aquatic with Steve
+Zissou</em>, <em>Eternal Sunshine of the Spotless Mind</em>, <em>Primer</em>, and <em>Northfork</em> at
+the other. <code class="language-plaintext highlighter-rouge">Factor PC2</code> separates crowd-pleasers like <em>Braveheart</em> and <em>A
+Beautiful Mind</em> from <em>Freddy Got Fingered</em> and <em>Gerry</em>. <code class="language-plaintext highlighter-rouge">Factor PC3</code> separates
+slow arthouse drama (<em>Solaris</em>, <em>Morvern Callar</em>, <em>Cries and Whispers</em>) from broad comedy
+(<em>Tank Girl</em>, <em>Dogma</em>, <em>Little Nicky</em>).</p>
 
 <figure>
   <img src="/assets/images/dimension-reduction/pca-metadata-and-als-factors.png" width="1745" height="494" loading="lazy" alt="Three panels: scree plot of movie metadata PCA, biplot of metadata PC1 versus PC2 with orange loading vectors, and scatter of ALS movie factors PC1 versus PC2 colored by mean rating with labeled film extremes." />
@@ -533,14 +533,14 @@ drama (<em>Solaris</em>, <em>Morvern Callar</em>, <em>Cries and Whispers</em>) f
   shared viewer taste.</figcaption>
 </figure>
 
-<p>Clustering the standardized 10-D factor PCs confirms that movie tastes form a
-<strong>continuous cloud</strong> rather than crisp islands: $k$-means inertia drops smoothly
+<p>Clustering the standardized 10-D factor PCs says movie taste is a continuous
+cloud, not a set of islands: $k$-means inertia drops smoothly
 without a sharp elbow, and mean silhouette stays low across $K=2\dots 12$ (peaking
 at <code class="language-plaintext highlighter-rouge">0.098</code> for $K=11$). At $K=6$, Elkan’s exact $k$-means (<code class="language-plaintext highlighter-rouge">2836.8</code> inertia in
 <code class="language-plaintext highlighter-rouge">34 ms</code>) and mini-batch $k$-means (<code class="language-plaintext highlighter-rouge">2869.4</code> in <code class="language-plaintext highlighter-rouge">35 ms</code>) produce nearly identical
 inertia. Under Gaussian mixtures, <code class="language-plaintext highlighter-rouge">spherical</code> covariance at $K=3$ wins BIC
 because full covariance matrices estimate too many parameters for 380 points in
-10 dimensions; its lowest-density tail flags polarizing films (<em>What the #$</em>! Do
+10 dimensions. Its lowest-density tail holds polarizing films (<em>What the #$</em>! Do
 We Know!?<em>, *Irreversible</em>, <em>Fear and Loathing in Las Vegas</em>, <em>Solaris</em>, and
 <em>Bowling for Columbine</em>).</p>
 
@@ -554,7 +554,8 @@ We Know!?<em>, *Irreversible</em>, <em>Fear and Loathing in Las Vegas</em>, <em>
 
 <h2 id="validation">Validation</h2>
 
-<p>Two structural checks anchor the code:</p>
+<p>Two checks on the code itself:</p>
+
 <ol>
   <li>One-step <code class="language-plaintext highlighter-rouge">svds(k=3)</code> and <code class="language-plaintext highlighter-rouge">(X @ V_3) @ V_3.T</code> from <code class="language-plaintext highlighter-rouge">np.linalg.eigh(X.T @ X)</code>
 agree to machine precision (<code class="language-plaintext highlighter-rouge">max |diff| = 7.17e-13</code>).</li>
@@ -564,8 +565,8 @@ runtime <code class="language-plaintext highlighter-rouge">87 s</code> in Python
 <code class="language-plaintext highlighter-rouge">scipy 1.15.3</code>, <code class="language-plaintext highlighter-rouge">scikit-learn 1.7.2</code>, <code class="language-plaintext highlighter-rouge">matplotlib 3.10.9</code>).</li>
 </ol>
 
-<p>All 18 evaluated configurations scored on the exact same untouched 20,000-rating
-holdout $H$:</p>
+<p>All 18 configurations were scored on the same untouched 20,000-rating holdout
+$H$:</p>
 
 <div class="table-scroll" role="region" tabindex="0" aria-label="Holdout validation comparison across all 18 models">
 <table>
@@ -574,7 +575,7 @@ holdout $H$:</p>
     <tr>
       <th>Model</th>
       <th>Holdout RMSE</th>
-      <th>Holdout Accuracy</th>
+      <th>Holdout accuracy</th>
       <th>P(1)</th>
       <th>P(2)</th>
       <th>P(3)</th>
@@ -607,65 +608,67 @@ holdout $H$:</p>
 
 <h2 id="error-uncertainty-and-trade-offs">Error, uncertainty, and trade-offs</h2>
 
-<ul>
-  <li><strong>Metric choice drives the post-processing.</strong> Biases + ALS (<code class="language-plaintext highlighter-rouge">0.9261</code> RMSE)
-barely improves over the 4-rank Hard-Impute ensemble (<code class="language-plaintext highlighter-rouge">0.9274</code> RMSE) under
-naive rounding (<code class="language-plaintext highlighter-rouge">0.4183</code> vs <code class="language-plaintext highlighter-rouge">0.4193</code>). Yet switching from rounding to
-quantile cuts adds <code class="language-plaintext highlighter-rouge">+0.0167</code> accuracy, and moving to a conditional-mode
-classifier on out-of-sample scores and user histograms adds another <code class="language-plaintext highlighter-rouge">+0.0067</code>
-(<code class="language-plaintext highlighter-rouge">0.4417</code>).</li>
-  <li><strong>Mode prediction vs. marginal matching.</strong> The final classifier predicts <code class="language-plaintext highlighter-rouge">1</code>
-(<code class="language-plaintext highlighter-rouge">1.5%</code>) and <code class="language-plaintext highlighter-rouge">2</code> (<code class="language-plaintext highlighter-rouge">2.2%</code>) far less often than their <code class="language-plaintext highlighter-rouge">4.6%</code> and <code class="language-plaintext highlighter-rouge">11.4%</code> true
-shares. That is expected behavior under 0–1 loss: unless a user strongly favors
-low ratings, <code class="language-plaintext highlighter-rouge">3</code> or <code class="language-plaintext highlighter-rouge">4</code> carries higher single-class probability than <code class="language-plaintext highlighter-rouge">2</code>, even
-when a <code class="language-plaintext highlighter-rouge">2</code> occurs occasionally.</li>
-  <li><strong>Regularization sensitivity.</strong> At $\lambda = 0.05$, ALS overfits noise
-(<code class="language-plaintext highlighter-rouge">0.9465</code> RMSE); at $\lambda = 0.15$, it shrinks too aggressively (<code class="language-plaintext highlighter-rouge">0.9430</code>
-RMSE). Selecting $\lambda$ on calibration split $C$ (<code class="language-plaintext highlighter-rouge">0.10</code>, <code class="language-plaintext highlighter-rouge">0.9261</code> RMSE)
-prevents holdout peeking.</li>
-  <li><strong>Memory and compute scaling.</strong> Dense <code class="language-plaintext highlighter-rouge">eigh(W.T @ W)</code> takes only <code class="language-plaintext highlighter-rouge">0.2 s</code> per
-rank when $p = 380$, so 4 ranks $\times$ 20 iterations finish in <code class="language-plaintext highlighter-rouge">4.6 s</code> on
-the 18,364 target users. Sparse chunked ALS handles all 128,699 users (<code class="language-plaintext highlighter-rouge">7.32M</code>
-entries) in <code class="language-plaintext highlighter-rouge">~14 s</code> without densifying the full matrix. If $p$ grew to
-tens of thousands of items, dense <code class="language-plaintext highlighter-rouge">eigh</code> would no longer fit, favoring sparse
-ALS or incremental updates.</li>
-</ul>
+<p>The scoring metric decides where effort pays off. Biases + ALS (<code class="language-plaintext highlighter-rouge">0.9261</code> RMSE)
+barely beats the four-rank Hard-Impute ensemble (<code class="language-plaintext highlighter-rouge">0.9274</code>), and under plain
+rounding it is slightly less accurate (<code class="language-plaintext highlighter-rouge">0.4183</code> vs <code class="language-plaintext highlighter-rouge">0.4193</code>). Swapping rounding
+for quantile cuts adds <code class="language-plaintext highlighter-rouge">0.0167</code> accuracy to ALS, and the conditional-mode
+classifier adds another <code class="language-plaintext highlighter-rouge">0.0067</code>, for <code class="language-plaintext highlighter-rouge">0.4417</code>. If I had kept tuning the
+factorization, I would have been working on the wrong step.</p>
+
+<p>The final classifier predicts <code class="language-plaintext highlighter-rouge">1</code> (<code class="language-plaintext highlighter-rouge">1.5%</code>) and <code class="language-plaintext highlighter-rouge">2</code> (<code class="language-plaintext highlighter-rouge">2.2%</code>) far less often than
+their true shares (<code class="language-plaintext highlighter-rouge">4.6%</code> and <code class="language-plaintext highlighter-rouge">11.4%</code>). Under 0–1 loss that is correct
+behavior, not a calibration failure. Unless a user rates low most of the time,
+a <code class="language-plaintext highlighter-rouge">3</code> or <code class="language-plaintext highlighter-rouge">4</code> is more probable than a <code class="language-plaintext highlighter-rouge">2</code> for any single pair, even for users who
+hand out the occasional <code class="language-plaintext highlighter-rouge">2</code>. Matching the marginal distribution would lower
+accuracy.</p>
+
+<p>ALS is sensitive to the penalty. At $\lambda = 0.05$ it fits noise (holdout
+RMSE <code class="language-plaintext highlighter-rouge">0.9465</code>); at $\lambda = 0.15$ it shrinks the factors too far (<code class="language-plaintext highlighter-rouge">0.9430</code>).
+I picked $\lambda = 0.10$ on $C$, so the <code class="language-plaintext highlighter-rouge">0.9261</code> on $H$ is not tuned to the
+holdout. Three grid points are enough to show the trade-off, and a finer grid
+would likely gain a little more.</p>
+
+<p>On cost: because $p = 380$, the Gram-matrix route makes Hard-Impute cheap
+(4 ranks × 20 iterations on the 18,364 target users in <code class="language-plaintext highlighter-rouge">4.6 s</code>), and the whole
+notebook, including the final refit, runs in <code class="language-plaintext highlighter-rouge">87 s</code>. The dense
+$p \times p$ eigendecomposition is what stops scaling. With tens of thousands of
+items it would no longer be practical, and sparse ALS, which never builds the
+dense user-by-movie matrix, or incremental updates would be the better choice.</p>
 
 <h2 id="pitfalls-and-limitations">Pitfalls and limitations</h2>
 
 <ul>
-  <li><strong>Default <code class="language-plaintext highlighter-rouge">density=True</code> histograms misrepresent discrete labels.</strong> Plotting
-integer classes with matplotlib’s default 10 bins divides shares by variable
-bin widths (<code class="language-plaintext highlighter-rouge">0.4</code> or <code class="language-plaintext highlighter-rouge">0.3</code>), pushing bars above <code class="language-plaintext highlighter-rouge">1.0</code> and misaligning series.</li>
-  <li><strong>Filtering out low-variance or high-mean movies hurts coverage.</strong> Dropping
-11 movies with mean $\ge 4$ forced <code class="language-plaintext highlighter-rouge">8.7%</code> of holdout ratings onto a flat
-global mean, reducing accuracy from <code class="language-plaintext highlighter-rouge">0.4018</code> to <code class="language-plaintext highlighter-rouge">0.3962</code>.</li>
-  <li><strong>Unmasked Robust PCA fits placeholder means.</strong> Running $M = L + S$ on a
-mean-filled matrix without masking missing entries wastes low-rank capacity on
-imputed constants.</li>
-  <li><strong>Scoring on the calibration split overstates gains.</strong> When cutoffs were tuned
-and scored on overlapping data in an earlier draft, apparent accuracy jumped
-artificially (<code class="language-plaintext highlighter-rouge">0.4278</code> combined vs <code class="language-plaintext highlighter-rouge">0.4207</code> on an untouched half). Keeping $C$
-and $H$ disjoint removes that optimism.</li>
-  <li><strong>Latent taste space does not form clean clusters.</strong> Low silhouette scores
-(<code class="language-plaintext highlighter-rouge">&lt; 0.10</code>) show that $k$-means and GMMs partition a continuous manifold into
-useful summaries rather than discovering discrete natural genres.</li>
+  <li>A <code class="language-plaintext highlighter-rouge">density=True</code> histogram misrepresents discrete labels. With matplotlib’s
+default 10 bins, each share is divided by the bin width (<code class="language-plaintext highlighter-rouge">0.4</code> or <code class="language-plaintext highlighter-rouge">0.3</code> here),
+which pushes bars above <code class="language-plaintext highlighter-rouge">1.0</code> and misaligns the two series.</li>
+  <li>Filtering out “uninformative” movies hurts coverage. A variance, entropy, and
+mean filter dropped 11 movies, which sent <code class="language-plaintext highlighter-rouge">8.7%</code> of holdout ratings to a flat
+global mean and lowered accuracy from <code class="language-plaintext highlighter-rouge">0.4018</code> to <code class="language-plaintext highlighter-rouge">0.3962</code>. Well-liked movies
+were among those dropped, and they carry many of the missing ratings.</li>
+  <li>Robust PCA ($M = L + S$) run on a mean-filled matrix without a mask spends its
+low-rank capacity fitting the imputed constants.</li>
+  <li>Tuning and scoring on overlapping rows overstates gains. In an earlier draft,
+cutoffs tuned on half of the validation set scored <code class="language-plaintext highlighter-rouge">0.4278</code> on all of it but
+only <code class="language-plaintext highlighter-rouge">0.4207</code> on the untouched half. Keeping $C$ and $H$ disjoint removes that
+optimism.</li>
+  <li>Latent taste space has no clean clusters. Silhouette scores stay below <code class="language-plaintext highlighter-rouge">0.10</code>,
+so $k$-means and GMMs give useful summaries of a continuous space, not natural
+genres.</li>
 </ul>
 
 <h2 id="further-exploration">Further exploration</h2>
 
 <ul>
-  <li><strong>Explicit ordinal or cumulative-link calibration:</strong> Since ratings ${1..5}$
-are ordered, compare multinomial logistic regression against ordered logit and
-thresholds learned from predicted conditional variance.</li>
-  <li><strong>Implicit feedback and ranking losses:</strong> Production recommenders incorporate
-viewing, completion, and skip events (SVD++ / BPR) rather than star ratings
-alone, optimizing top-$N$ ranking metrics like NDCG instead of pointwise error.</li>
-  <li><strong>Temporal drift:</strong> Extending biases to $b_u(t)$ and $b_i(t)$ separates
-long-term taste from short-lived mood or popularity waves.</li>
-  <li><strong>Non-negative matrix factorization and neural embeddings:</strong> Test NMF for
-additive part-based movie factors or shallow two-tower embeddings trained with
-cross-entropy on the 5-class objective.</li>
+  <li>Ratings are ordered, so an ordered logit, or thresholds that depend on each
+prediction’s estimated variance, might beat the multinomial classifier.</li>
+  <li>Implicit feedback (which movies a user chose to rate, not only the stars) is
+the idea behind SVD++ and BPR. Trying them would mean switching to a ranking
+metric such as NDCG instead of exact-match accuracy.</li>
+  <li>Time-dependent biases, $b_u(t)$ and $b_i(t)$, could separate a user’s
+long-term taste from short-lived drift and a movie’s popularity waves.</li>
+  <li>Non-negative matrix factorization would give additive, parts-based movie
+factors, and a small two-tower model trained with cross-entropy on the
+5-class target would test whether a learned embedding beats ALS here.</li>
 </ul>
 
 <h2 id="references">References</h2>
@@ -717,6 +720,9 @@ quantifying the <code class="language-plaintext highlighter-rouge">8.7%</code> c
   <li>Replaced naive rounding with conditional-mode classification over
 out-of-sample Hard-Impute and weighted-$\lambda$ ALS scores plus smoothed
 rating histograms, lifting holdout accuracy from <code class="language-plaintext highlighter-rouge">0.4018</code> to <code class="language-plaintext highlighter-rouge">0.4417</code>.</li>
+  <li>Checked every number on this page against the executed notebook output and
+removed timing and RMSE figures that the run did not print. Clarified that
+$H$ and $C$ come only from prediction-set users with at least 10 ratings.</li>
 </ul>
 
 </article>

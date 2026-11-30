@@ -64,46 +64,43 @@
   </header>
   <h2 id="overview">Overview</h2>
 
-<p>This project tackles the Netflix Prize rating-prediction problem on a
-7.4-million-row subset (<code class="language-plaintext highlighter-rouge">128,699</code> users by <code class="language-plaintext highlighter-rouge">380</code> movies, <code class="language-plaintext highlighter-rouge">84.91%</code> missingness)
-where 20,000 missing <code class="language-plaintext highlighter-rouge">{user, movie}</code> pairs must be predicted as exact integer
-ratings in <code class="language-plaintext highlighter-rouge">{1, 2, 3, 4, 5}</code>. Unlike the original $1M Netflix Prize, which
-scored continuous predictions with RMSE, this benchmark scores <strong>exact-match
-classification accuracy</strong>.</p>
+<p>The task: predict 20,000 missing <code class="language-plaintext highlighter-rouge">{user, movie}</code> ratings as exact integers in
+<code class="language-plaintext highlighter-rouge">{1, 2, 3, 4, 5}</code>, using a 7.4-million-rating subset of the Netflix Prize data
+(<code class="language-plaintext highlighter-rouge">128,699</code> users by <code class="language-plaintext highlighter-rouge">380</code> movies, <code class="language-plaintext highlighter-rouge">84.91%</code> of cells empty). The original
+Netflix Prize scored continuous predictions with RMSE. This benchmark scores
+exact-match accuracy, so a prediction of 3.9 for a true 4 counts as wrong.</p>
 
-<p>That single change shaped the entire pipeline. A good continuous latent-factor
-model predicts a user’s expected rating, which clusters around <code class="language-plaintext highlighter-rouge">3</code> and <code class="language-plaintext highlighter-rouge">4</code>.
-Turning those expectations into integer guesses without losing <code class="language-plaintext highlighter-rouge">1</code>, <code class="language-plaintext highlighter-rouge">2</code>, and
-<code class="language-plaintext highlighter-rouge">5</code> predictions required moving from naive rounding to regularized matrix
-factorization and conditional-mode classification.</p>
+<p>That one rule changed the whole pipeline. A good latent-factor model predicts a
+user’s expected rating, and expected ratings bunch up around <code class="language-plaintext highlighter-rouge">3</code> and <code class="language-plaintext highlighter-rouge">4</code>.
+Rounding them almost never produces a <code class="language-plaintext highlighter-rouge">1</code>, <code class="language-plaintext highlighter-rouge">2</code>, or <code class="language-plaintext highlighter-rouge">5</code>. Better factorization
+helped a little; most of the gain came from replacing rounding with a
+classifier that picks the most probable rating.</p>
 
 <h2 id="role">Role</h2>
 
-<p>Built and refined the Python pipeline end to end: exploratory analysis,
-leak-free holdout/calibration splitting, fast <code class="language-plaintext highlighter-rouge">eigh(X.T @ X)</code> Hard-Impute SVD,
-sparse chunked alternating least squares (ALS) across all 128,699 users,
-conditional-mode calibration, and unsupervised factor diagnostics on the
-resulting movie embeddings.</p>
+<p>Solo project. I wrote the Python pipeline end to end: exploratory analysis, a
+holdout/calibration split that keeps tuning away from scoring, Hard-Impute SVD
+via <code class="language-plaintext highlighter-rouge">eigh(X.T @ X)</code>, sparse chunked alternating least squares (ALS) over all
+128,699 users, the conditional-mode classifier, and unsupervised checks on the
+learned movie factors.</p>
 
 <h2 id="highlights">Highlights</h2>
 
 <ul>
-  <li><strong>Exact algebraic speed-up for tall matrices:</strong> Replaced iterative <code class="language-plaintext highlighter-rouge">svds</code> on
-the 18,364 × 380 target matrix with eigendecomposition of the 380 × 380 Gram
-matrix <code class="language-plaintext highlighter-rouge">XᵀX</code> (verified to <code class="language-plaintext highlighter-rouge">7.17e-13</code> max difference), running 4 ranks × 20
-iterations in <code class="language-plaintext highlighter-rouge">4.6 s</code>.</li>
-  <li><strong>Full-catalog regularized ALS:</strong> Estimated shrunk global, user, and movie
-biases plus rank-20 weighted-λ ALS factors across all <code class="language-plaintext highlighter-rouge">7.32M</code> training
-observations (<code class="language-plaintext highlighter-rouge">λ = 0.10</code> selected on a separate calibration split), reaching
-<code class="language-plaintext highlighter-rouge">0.9261</code> holdout RMSE.</li>
-  <li><strong>Conditional-mode discretization:</strong> Trained a multinomial logistic
-classifier on out-of-sample Hard-Impute and ALS scores plus Dirichlet-smoothed
-user and movie rating histograms, lifting holdout exact-match accuracy from
-<code class="language-plaintext highlighter-rouge">0.4018</code> (baseline) and <code class="language-plaintext highlighter-rouge">0.4323</code> (multi-rank Hard-Impute + quantile cuts) to
-<strong><code class="language-plaintext highlighter-rouge">0.4417</code></strong>.</li>
-  <li><strong>Unsupervised factor inspection:</strong> Applied PCA, kernel PCA, <code class="language-plaintext highlighter-rouge">k</code>-means, and
-Gaussian mixtures to the 380-movie catalog and learned ALS factors, surfacing
-interpretable taste axes and low-density polarizing films.</li>
+  <li>Replaced iterative <code class="language-plaintext highlighter-rouge">svds</code> on the 18,364 × 380 target matrix with an
+eigendecomposition of the 380 × 380 Gram matrix <code class="language-plaintext highlighter-rouge">XᵀX</code>. The two agree to
+<code class="language-plaintext highlighter-rouge">7.17e-13</code>, and 4 ranks × 20 iterations run in <code class="language-plaintext highlighter-rouge">4.6 s</code>.</li>
+  <li>Fit shrunk user and movie biases plus rank-20 weighted-λ ALS factors on all
+<code class="language-plaintext highlighter-rouge">7.32M</code> training ratings, with <code class="language-plaintext highlighter-rouge">λ = 0.10</code> picked on a separate calibration
+split. Holdout RMSE: <code class="language-plaintext highlighter-rouge">0.9261</code>.</li>
+  <li>Trained a multinomial logistic classifier on out-of-sample Hard-Impute and
+ALS scores plus smoothed user and movie rating histograms. Holdout accuracy
+went from <code class="language-plaintext highlighter-rouge">0.4018</code> (baseline) and <code class="language-plaintext highlighter-rouge">0.4323</code> (Hard-Impute ensemble with
+quantile cuts) to <code class="language-plaintext highlighter-rouge">0.4417</code>.</li>
+  <li>Ran PCA, kernel PCA, <code class="language-plaintext highlighter-rouge">k</code>-means, and Gaussian mixtures on the movie metadata
+and the learned ALS factors. The factor axes read as taste (the first puts
+mainstream studio films against indie and arthouse picks), and the
+low-density tail of the mixture holds polarizing films.</li>
 </ul>
 
 <div class="table-scroll" role="region" tabindex="0" aria-label="Model progression on the 20,000-rating holdout split">
@@ -113,7 +110,7 @@ interpretable taste axes and low-density polarizing films.</li>
     <tr>
       <th>Pipeline stage</th>
       <th>Holdout RMSE</th>
-      <th>Holdout Accuracy</th>
+      <th>Holdout accuracy</th>
     </tr>
   </thead>
   <tbody>
@@ -128,30 +125,32 @@ interpretable taste axes and low-density polarizing films.</li>
 
 <figure>
   <img src="/assets/images/dimension-reduction/final-actual-vs-predicted.png" width="813" height="461" loading="lazy" alt="Bar chart comparing observed rating shares (n=7,382,072) with final conditional-mode submission shares (n=20,000) across ratings 1 through 5." />
-  <figcaption>Observed rating distribution versus final submission shares across
-  20,000 predictions. Under 0–1 accuracy loss, the conditional-mode classifier
-  favors high-probability classes 3, 4, and 5 instead of collapsing onto 3 and 4
-  like naive rounding.</figcaption>
+  <figcaption>Observed rating shares versus the final 20,000 predictions. The
+  classifier spreads its guesses over 3, 4, and 5 instead of piling onto 3 and 4
+  the way rounding does, but it still rarely predicts 1 or 2, because those are
+  seldom the single most likely rating.</figcaption>
 </figure>
 
 <h2 id="what-i-learned">What I learned</h2>
 
-<p>Most of the accuracy jump came from aligning the final prediction step with the
-scoring rule rather than squeezing another percent out of continuous RMSE.
-Dropping “uninformative” movies in an early trial pushed <code class="language-plaintext highlighter-rouge">8.7%</code> of holdout
-queries onto a flat global mean and hurt accuracy (<code class="language-plaintext highlighter-rouge">0.3962</code>), while unmasked
-Robust PCA spent capacity fitting mean-imputed placeholders. Keeping a strict
-disjoint holdout and calibration split prevented cutoff overfitting and showed
-exactly where each change helped. For the mathematical derivations, clustering
-diagnostics, and full ablation table, see the accompanying lesson on
+<p>Most of the accuracy came from matching the last step to the scoring rule, not
+from squeezing RMSE. Better RMSE barely moved accuracy: ALS beat the
+Hard-Impute ensemble on RMSE and still lost to it slightly under rounding.
+Two early ideas failed. Dropping “uninformative” movies pushed <code class="language-plaintext highlighter-rouge">8.7%</code> of
+holdout queries onto a flat global mean and cut accuracy to <code class="language-plaintext highlighter-rouge">0.3962</code>, and
+Robust PCA without a mask spent its capacity fitting the mean-filled
+placeholders. My first draft also tuned cutoffs on the same rows it scored,
+which made the results look better than they were; separate holdout and
+calibration splits fixed that. The derivations, clustering diagnostics, and
+full results table are in the lesson on
 <a href="/lessons/dimension-reduction-and-matrix-completion/">dimension reduction, unsupervised learning, and matrix completion</a>
 and the <a href="/assets/code/dimension-reduction-and-matrix-completion.py">reference Python script</a>.</p>
 
 <h2 id="status">Status</h2>
 
-<p>Completed coursework project (Fall 2024) reworked into a clean, reproducible
-pipeline (<code class="language-plaintext highlighter-rouge">87 s</code> end-to-end) with verified local holdout results and a valid
-20,000-row submission file.</p>
+<p>Coursework project from Fall 2024, reworked in 2026 into a reproducible
+pipeline that runs end to end in <code class="language-plaintext highlighter-rouge">87 s</code> and writes a valid 20,000-row
+submission file. All numbers on this page come from that run.</p>
 
 <h2 id="revision-notes">Revision notes</h2>
 
@@ -161,7 +160,7 @@ Train / Calibration (<code class="language-plaintext highlighter-rouge">40,000</
   <li>Fixed the rating-distribution histogram plot so bars use integer-width bins
 and sum to <code class="language-plaintext highlighter-rouge">1.0</code> instead of dividing by <code class="language-plaintext highlighter-rouge">0.4</code> or <code class="language-plaintext highlighter-rouge">0.3</code> bin widths.</li>
   <li>Added weighted-λ ALS across all <code class="language-plaintext highlighter-rouge">128,699</code> users and replaced fixed
-quantile cuts with cross-validated conditional-mode classification.</li>
+quantile cuts with a conditional-mode classifier chosen by cross-validation.</li>
 </ul>
 
 </article>
