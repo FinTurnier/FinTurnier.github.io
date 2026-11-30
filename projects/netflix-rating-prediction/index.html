@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Netflix Rating Prediction System · Finly Turnier</title>
+  <meta name="description" content="Portfolio of Finly Turnier: software engineer with a mechanical and aerospace engineering foundation. Projects, notes, lessons, and a career timeline from en...">
+  <link rel="stylesheet" href="/assets/css/style.css">
+  <link rel="alternate" type="application/rss+xml" title="Finly Turnier" href="/feed.xml">
+  <!-- Begin Jekyll SEO tag v2.8.0 -->
+<title>Netflix Rating Prediction System | Finly Turnier</title>
+<meta name="generator" content="Jekyll v3.10.0" />
+<meta property="og:title" content="Netflix Rating Prediction System" />
+<meta name="author" content="Finly Turnier" />
+<meta property="og:locale" content="en_US" />
+<meta name="description" content="Overview" />
+<meta property="og:description" content="Overview" />
+<link rel="canonical" href="https://finturnier.github.io/projects/netflix-rating-prediction/" />
+<meta property="og:url" content="https://finturnier.github.io/projects/netflix-rating-prediction/" />
+<meta property="og:site_name" content="Finly Turnier" />
+<meta property="og:type" content="website" />
+<meta name="twitter:card" content="summary" />
+<meta property="twitter:title" content="Netflix Rating Prediction System" />
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebPage","author":{"@type":"Person","name":"Finly Turnier"},"description":"Overview","headline":"Netflix Rating Prediction System","url":"https://finturnier.github.io/projects/netflix-rating-prediction/"}</script>
+<!-- End Jekyll SEO tag -->
+
+  
+  
+  <script data-goatcounter="https://kemet101.goatcounter.com/count"
+          async src="https://gc.zgo.at/count.js"></script>
+  
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+  <div class="container header-inner">
+    <a class="brand" href="/">
+      <span class="brand-mark" aria-hidden="true">FT</span>
+      <span class="brand-name">Finly Turnier</span>
+    </a>
+    <nav class="site-nav" aria-label="Primary">
+      <a href="/projects/">Projects</a>
+      <a href="/timeline/">Timeline</a>
+      <a href="/notes/">Notes</a>
+      <a href="/lessons/">Lessons</a>
+      <a href="/about/">About</a>
+    </nav>
+  </div>
+</header>
+
+  <main id="main" class="container">
+    <article class="page project">
+  <header class="page-header">
+    <p class="eyebrow">Project · Johns Hopkins EP — Deep Neural Networks</p>
+    <h1>Netflix Rating Prediction System</h1>
+    <p class="lede">Sparse matrix completion and conditional-mode calibration over 7.4 million movie ratings, improving exact-match holdout accuracy from a 0.4018 SVD baseline to 0.4417.</p>
+    
+    <ul class="tag-list" aria-label="Technology stack">
+      <li class="tag">Python</li><li class="tag">Matrix Completion</li><li class="tag">SVD</li><li class="tag">ALS</li><li class="tag">Scikit-Learn</li>
+    </ul>
+    
+    
+  </header>
+  <h2 id="overview">Overview</h2>
+
+<p>This project tackles the Netflix Prize rating-prediction problem on a
+7.4-million-row subset (<code class="language-plaintext highlighter-rouge">128,699</code> users by <code class="language-plaintext highlighter-rouge">380</code> movies, <code class="language-plaintext highlighter-rouge">84.91%</code> missingness)
+where 20,000 missing <code class="language-plaintext highlighter-rouge">{user, movie}</code> pairs must be predicted as exact integer
+ratings in <code class="language-plaintext highlighter-rouge">{1, 2, 3, 4, 5}</code>. Unlike the original $1M Netflix Prize, which
+scored continuous predictions with RMSE, this benchmark scores <strong>exact-match
+classification accuracy</strong>.</p>
+
+<p>That single change shaped the entire pipeline. A good continuous latent-factor
+model predicts a user’s expected rating, which clusters around <code class="language-plaintext highlighter-rouge">3</code> and <code class="language-plaintext highlighter-rouge">4</code>.
+Turning those expectations into integer guesses without losing <code class="language-plaintext highlighter-rouge">1</code>, <code class="language-plaintext highlighter-rouge">2</code>, and
+<code class="language-plaintext highlighter-rouge">5</code> predictions required moving from naive rounding to regularized matrix
+factorization and conditional-mode classification.</p>
+
+<h2 id="role">Role</h2>
+
+<p>Built and refined the Python pipeline end to end: exploratory analysis,
+leak-free holdout/calibration splitting, fast <code class="language-plaintext highlighter-rouge">eigh(X.T @ X)</code> Hard-Impute SVD,
+sparse chunked alternating least squares (ALS) across all 128,699 users,
+conditional-mode calibration, and unsupervised factor diagnostics on the
+resulting movie embeddings.</p>
+
+<h2 id="highlights">Highlights</h2>
+
+<ul>
+  <li><strong>Exact algebraic speed-up for tall matrices:</strong> Replaced iterative <code class="language-plaintext highlighter-rouge">svds</code> on
+the 18,364 × 380 target matrix with eigendecomposition of the 380 × 380 Gram
+matrix <code class="language-plaintext highlighter-rouge">XᵀX</code> (verified to <code class="language-plaintext highlighter-rouge">7.17e-13</code> max difference), running 4 ranks × 20
+iterations in <code class="language-plaintext highlighter-rouge">4.6 s</code>.</li>
+  <li><strong>Full-catalog regularized ALS:</strong> Estimated shrunk global, user, and movie
+biases plus rank-20 weighted-λ ALS factors across all <code class="language-plaintext highlighter-rouge">7.32M</code> training
+observations (<code class="language-plaintext highlighter-rouge">λ = 0.10</code> selected on a separate calibration split), reaching
+<code class="language-plaintext highlighter-rouge">0.9261</code> holdout RMSE.</li>
+  <li><strong>Conditional-mode discretization:</strong> Trained a multinomial logistic
+classifier on out-of-sample Hard-Impute and ALS scores plus Dirichlet-smoothed
+user and movie rating histograms, lifting holdout exact-match accuracy from
+<code class="language-plaintext highlighter-rouge">0.4018</code> (baseline) and <code class="language-plaintext highlighter-rouge">0.4323</code> (multi-rank Hard-Impute + quantile cuts) to
+<strong><code class="language-plaintext highlighter-rouge">0.4417</code></strong>.</li>
+  <li><strong>Unsupervised factor inspection:</strong> Applied PCA, kernel PCA, <code class="language-plaintext highlighter-rouge">k</code>-means, and
+Gaussian mixtures to the 380-movie catalog and learned ALS factors, surfacing
+interpretable taste axes and low-density polarizing films.</li>
+</ul>
+
+<div class="table-scroll" role="region" tabindex="0" aria-label="Model progression on the 20,000-rating holdout split">
+<table>
+  <caption>Model progression on the untouched 20,000-rating holdout split.</caption>
+  <thead>
+    <tr>
+      <th>Pipeline stage</th>
+      <th>Holdout RMSE</th>
+      <th>Holdout Accuracy</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td>Movie mean only, rounded</td><td>1.0403</td><td>0.3537</td></tr>
+    <tr><td>Baseline SVD (k=3, 3 iterations, rounded)</td><td>0.9598</td><td>0.4018</td></tr>
+    <tr><td>Hard-Impute 4-rank ensemble + quantile cuts</td><td>0.9274</td><td>0.4323</td></tr>
+    <tr><td>Biases + weighted-lambda ALS (k=20) + quantile cuts</td><td>0.9261</td><td>0.4350</td></tr>
+    <tr><td><strong>Conditional-mode logistic regression (final)</strong></td><td>—</td><td><strong>0.4417</strong></td></tr>
+  </tbody>
+</table>
+</div>
+
+<figure>
+  <img src="/assets/images/dimension-reduction/final-actual-vs-predicted.png" width="813" height="461" loading="lazy" alt="Bar chart comparing observed rating shares (n=7,382,072) with final conditional-mode submission shares (n=20,000) across ratings 1 through 5." />
+  <figcaption>Observed rating distribution versus final submission shares across
+  20,000 predictions. Under 0–1 accuracy loss, the conditional-mode classifier
+  favors high-probability classes 3, 4, and 5 instead of collapsing onto 3 and 4
+  like naive rounding.</figcaption>
+</figure>
+
+<h2 id="what-i-learned">What I learned</h2>
+
+<p>Most of the accuracy jump came from aligning the final prediction step with the
+scoring rule rather than squeezing another percent out of continuous RMSE.
+Dropping “uninformative” movies in an early trial pushed <code class="language-plaintext highlighter-rouge">8.7%</code> of holdout
+queries onto a flat global mean and hurt accuracy (<code class="language-plaintext highlighter-rouge">0.3962</code>), while unmasked
+Robust PCA spent capacity fitting mean-imputed placeholders. Keeping a strict
+disjoint holdout and calibration split prevented cutoff overfitting and showed
+exactly where each change helped. For the mathematical derivations, clustering
+diagnostics, and full ablation table, see the accompanying lesson on
+<a href="/lessons/dimension-reduction-and-matrix-completion/">dimension reduction, unsupervised learning, and matrix completion</a>
+and the <a href="/assets/code/dimension-reduction-and-matrix-completion.py">reference Python script</a>.</p>
+
+<h2 id="status">Status</h2>
+
+<p>Completed coursework project (Fall 2024) reworked into a clean, reproducible
+pipeline (<code class="language-plaintext highlighter-rouge">87 s</code> end-to-end) with verified local holdout results and a valid
+20,000-row submission file.</p>
+
+<h2 id="revision-notes">Revision notes</h2>
+
+<ul>
+  <li>Replaced an earlier prototype’s leaky calibration check with a strict
+Train / Calibration (<code class="language-plaintext highlighter-rouge">40,000</code>) / Holdout (<code class="language-plaintext highlighter-rouge">20,000</code>) split.</li>
+  <li>Fixed the rating-distribution histogram plot so bars use integer-width bins
+and sum to <code class="language-plaintext highlighter-rouge">1.0</code> instead of dividing by <code class="language-plaintext highlighter-rouge">0.4</code> or <code class="language-plaintext highlighter-rouge">0.3</code> bin widths.</li>
+  <li>Added weighted-λ ALS across all <code class="language-plaintext highlighter-rouge">128,699</code> users and replaced fixed
+quantile cuts with cross-validated conditional-mode classification.</li>
+</ul>
+
+</article>
+
+  </main>
+  <footer class="site-footer">
+  <div class="container footer-inner">
+    <p>&copy; Finly Turnier — Built with Jekyll, hosted on GitHub Pages.</p>
+    <p class="footer-links">
+      <a href="mailto:finly.turnier@gmail.com">Email</a>
+      <a href="/resume/">Resume</a>
+    </p>
+  </div>
+</footer>
+
+</body>
+</html>
