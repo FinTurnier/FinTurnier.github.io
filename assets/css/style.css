@@ -47,7 +47,7 @@ a:hover { text-decoration: underline; }
   position: sticky; top: 0; z-index: 50;
 }
 .header-inner { display: flex; align-items: center; justify-content: space-between; padding: 0.75rem 1.25rem; }
-.brand { display: flex; align-items: center; gap: 0.6rem; color: var(--text); font-weight: 600; }
+.brand { display: flex; align-items: center; gap: 0.6rem; color: var(--text); font-weight: 600; flex-shrink: 0; white-space: nowrap; }
 .brand:hover { text-decoration: none; }
 .brand-mark {
   font-family: var(--mono); font-size: 0.8rem; color: var(--accent);
@@ -174,7 +174,8 @@ blockquote { border-left: 3px solid var(--accent); margin: 1.5rem 0; padding: 0.
 .footer-links a { margin-left: 1rem; }
 
 @media (max-width: 640px) {
-  .site-nav { gap: 0.9rem; }
+  .header-inner { flex-wrap: wrap; gap: 0.5rem; }
+  .site-nav { width: 100%; gap: 0.9rem; }
   .page { padding: 2rem 0 3rem; }
   .page-header h1 { font-size: 1.9rem; }
 }
