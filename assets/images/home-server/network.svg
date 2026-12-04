@@ -1,0 +1,125 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" width="1200" height="800" role="img" aria-labelledby="t d">
+  <title id="t">Network and trust boundaries of the home server</title>
+  <desc id="d">Visitors reach Cloudflare's edge, which forwards requests through a tunnel that the NAS dials out to. Caddy's public listener serves Django and the Shiny app and refuses the admin. The owner's devices reach Caddy's private admin listener only through Tailscale. A watchdog on the NAS pings healthchecks.io. No inbound ports are forwarded to the home network.</desc>
+  <defs>
+    <marker id="amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#f5a623"/></marker>
+    <marker id="blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#5fa8d3"/></marker>
+    <marker id="grey" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8fa1b3"/></marker>
+    <style>
+      .bg { fill: #0f1419; }
+      .box { fill: #161d24; stroke: #26313c; stroke-width: 1.5; }
+      .inner { fill: #0f1419; stroke: #26313c; stroke-width: 1.5; }
+      .zone { fill: none; stroke: #8fa1b3; stroke-width: 1.5; stroke-dasharray: 8 6; }
+      .nas { fill: none; stroke: #26313c; stroke-width: 2; }
+      .h { font: 600 17px "Inter", "Segoe UI", system-ui, sans-serif; fill: #dbe4ec; text-anchor: middle; }
+      .s { font: 14px "Inter", "Segoe UI", system-ui, sans-serif; fill: #8fa1b3; text-anchor: middle; }
+      .tag { font: 12px "SFMono-Regular", Consolas, "Liberation Mono", monospace; fill: #8fa1b3; letter-spacing: 0.06em; }
+      .accent { font: 12px "SFMono-Regular", Consolas, "Liberation Mono", monospace; fill: #f5a623; letter-spacing: 0.06em; }
+      .pub { fill: none; stroke: #f5a623; stroke-width: 2.5; }
+      .priv { fill: none; stroke: #5fa8d3; stroke-width: 2.5; }
+      .ops { fill: none; stroke: #8fa1b3; stroke-width: 2; stroke-dasharray: 6 5; }
+      .data { fill: none; stroke: #8fa1b3; stroke-width: 2; }
+    </style>
+  </defs>
+
+  <rect class="bg" width="1200" height="800"/>
+
+  <!-- Outside the home -->
+  <text class="accent" x="30" y="66">INTERNET</text>
+
+  <rect class="box" x="30" y="100" width="260" height="70" rx="6"/>
+  <text class="h" x="160" y="130">Visitor's browser</text>
+  <text class="s" x="160" y="153">HTTPS to the public domain</text>
+
+  <rect class="box" x="30" y="230" width="260" height="150" rx="6"/>
+  <text class="h" x="160" y="262">Cloudflare edge</text>
+  <text class="s" x="160" y="290">Proxied DNS, TLS</text>
+  <text class="s" x="160" y="314">WAF rules: methods, paths, ports</text>
+  <text class="s" x="160" y="338">Rate limit, bot filtering</text>
+  <text class="s" x="160" y="362">Home IP never published</text>
+
+  <rect class="box" x="30" y="470" width="260" height="80" rx="6"/>
+  <text class="h" x="160" y="503">My laptop and phone</text>
+  <text class="s" x="160" y="527">Tailscale clients</text>
+
+  <rect class="box" x="30" y="620" width="260" height="80" rx="6"/>
+  <text class="h" x="160" y="653">healthchecks.io</text>
+  <text class="s" x="160" y="677">Emails me if pings stop</text>
+
+  <!-- Home network and NAS -->
+  <rect class="zone" x="330" y="40" width="840" height="690" rx="10"/>
+  <text class="tag" x="350" y="66">HOME NETWORK · NO INBOUND PORTS FORWARDED</text>
+
+  <rect class="nas" x="355" y="85" width="790" height="625" rx="8"/>
+  <text class="tag" x="375" y="112">NAS · DOCKER COMPOSE · CPU AND MEMORY LIMITS PER CONTAINER</text>
+
+  <rect class="box" x="380" y="250" width="200" height="80" rx="6"/>
+  <text class="h" x="480" y="282">cloudflared</text>
+  <text class="s" x="480" y="306">dials out to Cloudflare</text>
+
+  <rect class="box" x="380" y="470" width="200" height="80" rx="6"/>
+  <text class="h" x="480" y="502">Tailscale</text>
+  <text class="s" x="480" y="526">private TLS, tailnet only</text>
+
+  <rect class="box" x="630" y="140" width="230" height="400" rx="6"/>
+  <text class="h" x="745" y="170">Caddy</text>
+  <rect class="inner" x="650" y="185" width="190" height="120" rx="5"/>
+  <text class="h" x="745" y="215">public listener</text>
+  <text class="s" x="745" y="240">GET and HEAD only</text>
+  <text class="s" x="745" y="262">probe paths refused</text>
+  <text class="s" x="745" y="284">/admin returns 403</text>
+  <rect class="inner" x="650" y="400" width="190" height="110" rx="5"/>
+  <text class="h" x="745" y="432">private listener</text>
+  <text class="s" x="745" y="457">admin allowed</text>
+  <text class="s" x="745" y="479">reachable on tailnet only</text>
+
+  <rect class="box" x="910" y="140" width="210" height="70" rx="6"/>
+  <text class="h" x="1015" y="170">Shiny app</text>
+  <text class="s" x="1015" y="193">R, grocery budget tool</text>
+
+  <rect class="box" x="910" y="240" width="210" height="80" rx="6"/>
+  <text class="h" x="1015" y="270">Django + Vue</text>
+  <text class="s" x="1015" y="294">pages, web apps, admin</text>
+
+  <rect class="box" x="910" y="360" width="210" height="70" rx="6"/>
+  <text class="h" x="1015" y="390">Postgres</text>
+  <text class="s" x="1015" y="413">users, web app entries</text>
+
+  <rect class="box" x="910" y="470" width="210" height="70" rx="6"/>
+  <text class="h" x="1015" y="500">Nightly backup</text>
+  <text class="s" x="1015" y="523">pg_dump, 14 days kept</text>
+
+  <rect class="box" x="630" y="600" width="230" height="80" rx="6"/>
+  <text class="h" x="745" y="632">Watchdog</text>
+  <text class="s" x="745" y="656">cron, every 2 minutes</text>
+
+  <!-- Public path -->
+  <path class="pub" d="M160 170 V226" marker-end="url(#amber)"/>
+  <path class="pub" d="M290 290 H376" marker-end="url(#amber)"/>
+  <path class="pub" d="M580 282 H615 V245 H646" marker-end="url(#amber)"/>
+  <path class="pub" d="M840 245 H875"/>
+  <path class="pub" d="M875 175 V280"/>
+  <path class="pub" d="M875 175 H906" marker-end="url(#amber)"/>
+  <path class="pub" d="M875 280 H906" marker-end="url(#amber)"/>
+
+  <!-- Private path -->
+  <path class="priv" d="M290 510 H376" marker-end="url(#blue)"/>
+  <path class="priv" d="M580 510 H615 V455 H646" marker-end="url(#blue)"/>
+  <path class="priv" d="M840 455 H895 V300 H906" marker-end="url(#blue)"/>
+
+  <!-- Data and monitoring -->
+  <path class="data" d="M1015 320 V356" marker-end="url(#grey)"/>
+  <path class="data" d="M1015 430 V466" marker-end="url(#grey)"/>
+  <path class="ops" d="M630 650 H294" marker-end="url(#grey)"/>
+  <text class="s" x="460" y="640">HTTPS ping each run</text>
+
+  <!-- Legend -->
+  <path class="pub" d="M30 760 H80"/>
+  <text class="s" x="92" y="765" style="text-anchor:start">public request path</text>
+  <path class="priv" d="M290 760 H340"/>
+  <text class="s" x="352" y="765" style="text-anchor:start">private admin path over Tailscale (WireGuard)</text>
+  <path class="ops" d="M700 760 H750"/>
+  <text class="s" x="762" y="765" style="text-anchor:start">monitoring</text>
+  <path class="data" d="M880 760 H930"/>
+  <text class="s" x="942" y="765" style="text-anchor:start">data</text>
+</svg>

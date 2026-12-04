@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 640" width="1200" height="640" role="img" aria-labelledby="t d">
+  <title id="t">Software, deployment and operations of the home server</title>
+  <desc id="d">One Jekyll source builds two editions: a static build with a link check that goes to GitHub Pages, and an export that deploy.sh copies to the NAS over SSH, where Django imports the rendered pages on start. Below, the recovery layers: Docker restart policies, a watchdog that starts anything still down, healthchecks.io alerts, and nightly database dumps kept on the NAS and copied to a PC.</desc>
+  <defs>
+    <marker id="amber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#f5a623"/></marker>
+    <marker id="grey" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8fa1b3"/></marker>
+    <style>
+      .bg { fill: #0f1419; }
+      .box { fill: #161d24; stroke: #26313c; stroke-width: 1.5; }
+      .band { fill: none; stroke: #26313c; stroke-width: 2; }
+      .h { font: 600 17px "Inter", "Segoe UI", system-ui, sans-serif; fill: #dbe4ec; text-anchor: middle; }
+      .s { font: 14px "Inter", "Segoe UI", system-ui, sans-serif; fill: #8fa1b3; text-anchor: middle; }
+      .accent { font: 12px "SFMono-Regular", Consolas, "Liberation Mono", monospace; fill: #f5a623; letter-spacing: 0.06em; }
+      .flow { fill: none; stroke: #f5a623; stroke-width: 2.5; }
+      .ops { fill: none; stroke: #8fa1b3; stroke-width: 2; stroke-dasharray: 6 5; }
+    </style>
+  </defs>
+
+  <rect class="bg" width="1200" height="640"/>
+
+  <!-- Build and deploy -->
+  <text class="accent" x="30" y="40">BUILD AND DEPLOY · publish.sh RUNS BOTH PATHS AFTER THE CHECKS PASS</text>
+
+  <rect class="box" x="30" y="150" width="230" height="110" rx="6"/>
+  <text class="h" x="145" y="185">Jekyll source</text>
+  <text class="s" x="145" y="210">Markdown + front matter</text>
+  <text class="s" x="145" y="233">private Git repo</text>
+
+  <rect class="box" x="330" y="70" width="260" height="90" rx="6"/>
+  <text class="h" x="460" y="105">Static build</text>
+  <text class="s" x="460" y="130">jekyll build, link check</text>
+
+  <rect class="box" x="660" y="70" width="250" height="90" rx="6"/>
+  <text class="h" x="785" y="105">GitHub Pages</text>
+  <text class="s" x="785" y="130">static edition</text>
+
+  <rect class="box" x="330" y="250" width="260" height="90" rx="6"/>
+  <text class="h" x="460" y="285">Export build</text>
+  <text class="s" x="460" y="310">rendered pages + metadata</text>
+
+  <rect class="box" x="660" y="250" width="250" height="90" rx="6"/>
+  <text class="h" x="785" y="285">deploy.sh over SSH</text>
+  <text class="s" x="785" y="310">rsync, compose up --build</text>
+
+  <rect class="box" x="970" y="190" width="200" height="210" rx="6"/>
+  <text class="h" x="1070" y="225">NAS stack</text>
+  <text class="s" x="1070" y="255">Django imports the</text>
+  <text class="s" x="1070" y="277">rendered pages on</text>
+  <text class="s" x="1070" y="299">every start</text>
+  <text class="s" x="1070" y="335">Caddy, Shiny,</text>
+  <text class="s" x="1070" y="357">Postgres, tunnel</text>
+
+  <path class="flow" d="M260 185 H295 V115 H326" marker-end="url(#amber)"/>
+  <path class="flow" d="M260 225 H295 V295 H326" marker-end="url(#amber)"/>
+  <path class="flow" d="M590 115 H656" marker-end="url(#amber)"/>
+  <path class="flow" d="M590 295 H656" marker-end="url(#amber)"/>
+  <path class="flow" d="M910 295 H966" marker-end="url(#amber)"/>
+
+  <!-- Keeping it running -->
+  <text class="accent" x="30" y="450">KEEPING IT RUNNING AND RECOVERABLE</text>
+  <rect class="band" x="15" y="465" width="1170" height="150" rx="8"/>
+
+  <rect class="box" x="30" y="490" width="260" height="105" rx="6"/>
+  <text class="h" x="160" y="522">Restart policies</text>
+  <text class="s" x="160" y="548">unless-stopped on every</text>
+  <text class="s" x="160" y="570">container, health checks</text>
+
+  <rect class="box" x="323" y="490" width="260" height="105" rx="6"/>
+  <text class="h" x="453" y="522">Watchdog</text>
+  <text class="s" x="453" y="548">every 2 min, starts anything</text>
+  <text class="s" x="453" y="570">down for two runs in a row</text>
+
+  <rect class="box" x="616" y="490" width="260" height="105" rx="6"/>
+  <text class="h" x="746" y="522">healthchecks.io</text>
+  <text class="s" x="746" y="548">pinged every run; emails</text>
+  <text class="s" x="746" y="570">on failure or silence</text>
+
+  <rect class="box" x="909" y="490" width="260" height="105" rx="6"/>
+  <text class="h" x="1039" y="522">Nightly backups</text>
+  <text class="s" x="1039" y="548">14 days on the NAS,</text>
+  <text class="s" x="1039" y="570">90 days on my PC</text>
+
+  <path class="ops" d="M290 542 H319" marker-end="url(#grey)"/>
+  <path class="ops" d="M583 542 H612" marker-end="url(#grey)"/>
+</svg>

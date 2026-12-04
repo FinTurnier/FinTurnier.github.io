@@ -152,6 +152,10 @@ article img { max-width: 100%; border-radius: var(--radius); }
 .note figure, .project figure { margin: 2rem 0; }
 .note figure img, .project figure img { display: block; width: 100%; height: auto; border: 1px solid var(--bg-border); }
 .note figcaption, .project figcaption { margin-top: 0.75rem; color: var(--text-muted); font-size: 0.9rem; }
+/* Wide figures (detailed diagrams) extend past the 46rem text column to the
+   container's full width; .page is left-aligned, so only the width changes. */
+.note figure.wide, .project figure.wide { width: min(calc(var(--max-width) - 2.5rem), calc(100vw - 2.5rem)); }
+.note figure.wide figcaption, .project figure.wide figcaption { max-width: 46rem; }
 .note .table-scroll, .project .table-scroll { max-width: 100%; overflow-x: auto; }
 .note .table-scroll:focus-visible, .project .table-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: 0.25rem; }
 .note table, .project table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }

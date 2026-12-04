@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hosting a robust home server: private by default, recoverable without me · Finly Turnier</title>
+  <meta name="description" content="Portfolio of Finly Turnier: projects, notes, lessons, and an experience timeline connecting engineering physics, mechanical and aerospace engineering, and co...">
+  <link rel="stylesheet" href="/assets/css/style.css">
+  <link rel="alternate" type="application/rss+xml" title="Finly Turnier" href="/feed.xml">
+  <!-- Begin Jekyll SEO tag v2.8.0 -->
+<title>Hosting a robust home server: private by default, recoverable without me | Finly Turnier</title>
+<meta name="generator" content="Jekyll v3.10.0" />
+<meta property="og:title" content="Hosting a robust home server: private by default, recoverable without me" />
+<meta name="author" content="Finly Turnier" />
+<meta property="og:locale" content="en_US" />
+<meta name="description" content="Objective and purpose" />
+<meta property="og:description" content="Objective and purpose" />
+<link rel="canonical" href="https://finturnier.github.io/lessons/hosting-a-robust-home-server/" />
+<meta property="og:url" content="https://finturnier.github.io/lessons/hosting-a-robust-home-server/" />
+<meta property="og:site_name" content="Finly Turnier" />
+<meta property="og:type" content="article" />
+<meta property="article:published_time" content="2026-12-03T00:00:00+00:00" />
+<meta name="twitter:card" content="summary" />
+<meta property="twitter:title" content="Hosting a robust home server: private by default, recoverable without me" />
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"BlogPosting","author":{"@type":"Person","name":"Finly Turnier"},"dateModified":"2026-12-03T00:00:00+00:00","datePublished":"2026-12-03T00:00:00+00:00","description":"Objective and purpose","headline":"Hosting a robust home server: private by default, recoverable without me","mainEntityOfPage":{"@type":"WebPage","@id":"https://finturnier.github.io/lessons/hosting-a-robust-home-server/"},"url":"https://finturnier.github.io/lessons/hosting-a-robust-home-server/"}</script>
+<!-- End Jekyll SEO tag -->
+
+  
+  
+  <script data-goatcounter="https://kemet101.goatcounter.com/count"
+          async src="https://gc.zgo.at/count.js"></script>
+  
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+  <div class="container header-inner">
+    <a class="brand" href="/">
+      <span class="brand-mark" aria-hidden="true">FT</span>
+      <span class="brand-name">Finly Turnier</span>
+    </a>
+    <nav class="site-nav" aria-label="Primary">
+      <a href="/projects/">Projects</a>
+      <a href="/timeline/">Experience</a>
+      <a href="/notes/">Notes</a>
+      <a href="/lessons/">Lessons</a>
+      <a href="/about/">About</a>
+      
+      <a href="https://finturnier.com">Full website</a>
+      
+    </nav>
+  </div>
+</header>
+
+  <main id="main" class="container">
+    <article class="page note">
+  <header class="page-header">
+    <p class="eyebrow">Lessons
+       · <time datetime="2026-12-03T00:00:00+00:00">Dec 3, 2026</time>
+    </p>
+    <h1>Hosting a robust home server: private by default, recoverable without me</h1>
+    <p class="lede">How I host the web apps edition of this site on a home NAS without opening a single inbound port, keep the admin off the internet, and make sure the whole stack comes back after a reboot, with an alert when it doesn't.</p>
+    
+    <ul class="tag-list" aria-label="Tags">
+      <li class="tag">devops</li><li class="tag">tutorial</li><li class="tag">self-hosting</li>
+    </ul>
+    
+  </header>
+  <h2 id="objective-and-purpose">Objective and purpose</h2>
+
+<p>I wanted a written method for running public web apps from a small home NAS
+that I could rebuild from scratch and trust while I’m away. The setup grew in
+steps: first a private deployment, then a public domain, then edge security,
+backups and, after one bad reboot, automatic recovery. This page pulls those
+steps into one design and records which parts I tested and how. It is a
+working reference for my own server, and the pattern carries over to any
+single-host setup built on Docker Compose.</p>
+
+<h2 id="introduction">Introduction</h2>
+
+<p>A home server has two problems a cloud host mostly hides. It sits on a
+residential network, so anything exposed to the internet is exposed from my
+house. And nobody watches it: when the power blinks or the vendor’s operating
+system reboots for an update, it either comes back on its own or stays down
+until I notice.</p>
+
+<p>The usual starting advice, forward a port on the router and run the app,
+handles neither problem. The approach here inverts it. Nothing reaches the
+house unless the house dialed out first, the admin interface has no public
+route at all, and each part of keeping the service alive has a second layer
+behind it.</p>
+
+<h2 id="objectives">Objectives</h2>
+
+<ul>
+  <li>Design a public path with no inbound ports, and a separate private path for
+administration that the public path can’t reach.</li>
+  <li>Apply layered request filtering at the edge and again at the reverse proxy,
+so either layer still holds if the other is bypassed.</li>
+  <li>Isolate containers on one host with network separation and CPU and memory
+limits.</li>
+  <li>Implement recovery that doesn’t depend on Docker’s restart policy alone, and
+an outside alert for failures the host can’t report.</li>
+  <li>Validate each layer with tests that reproduce the failure it is meant to
+handle.</li>
+</ul>
+
+<h2 id="background-and-intuition">Background and intuition</h2>
+
+<p>I think about the design as answers to four questions. The first is who can
+reach it. An open port on a home router is reachable by every
+scanner on the internet, and it points at my home IP address. A tunnel turns
+this around: a small connector inside the network makes an outbound
+connection to the tunnel provider, and visitors’ requests come back down that
+connection. The router forwards nothing, and DNS points at the provider, never
+at my house.</p>
+
+<p>The second is who can change it. Administration needs a different door. A mesh VPN such
+as Tailscale gives my own devices an encrypted path to the server, and the
+admin listens only there. A public request can’t reach the admin, even by
+mistake, because no public route leads to it.</p>
+
+<p>The third is what happens when something breaks. A container platform’s restart policy is the
+first line of recovery, but I learned it isn’t a guarantee: on my NAS a
+reboot once left every container stopped, policy or not. A second, independent
+mechanism has to check what’s actually running and fix it.</p>
+
+<p>The last is how I’d find out. A monitor running on the server can’t report that the
+server is off. The fix is a dead-man’s switch: the server pings an outside
+service on a schedule, and the outside service raises the alarm when the pings
+stop.</p>
+
+<h2 id="architecture">Architecture</h2>
+
+<figure class="wide">
+  <a href="/assets/images/home-server/network.svg"><img src="/assets/images/home-server/network.svg" width="1200" height="800" loading="lazy" alt="Network diagram. A visitor's browser connects to Cloudflare's edge (proxied DNS, TLS, WAF rules, rate limit, bot filtering). Requests reach the NAS through cloudflared, which dials out to Cloudflare, then Caddy's public listener, which allows only GET and HEAD and refuses the admin, then the Shiny app or Django, which uses Postgres; a nightly backup dumps Postgres. Separately, my laptop and phone reach Caddy's private listener through Tailscale, and only that listener allows the admin. A watchdog on the NAS sends an HTTPS ping to healthchecks.io on every run. The home network has no inbound ports forwarded." /></a>
+  <figcaption>Figure 1. The two ways in. Amber is the public path: it enters
+  only through the tunnel the NAS opened, and it can reach the pages and the
+  Shiny app but not the admin. Blue is the private path over Tailscale, the
+  only route to the admin. Nothing in the diagram accepts a connection from
+  the internet directly.</figcaption>
+</figure>
+
+<p>The pieces, from the outside in:</p>
+
+<ul>
+  <li>Cloudflare holds the public DNS record, terminates TLS and filters
+requests before they reach the tunnel. On the free plan I use four of the
+five custom WAF rules (non-web ports, admin and scanner paths, methods other
+than GET and HEAD, and known scanner user agents), the one rate-limit rule,
+and Bot Fight Mode.</li>
+  <li><code class="language-plaintext highlighter-rouge">cloudflared</code> runs as a container and keeps the tunnel open. It shares a
+Docker network with Caddy and nothing else, so even a compromised connector
+can’t talk to Django or Postgres directly.</li>
+  <li>Caddy runs two listeners from one configuration. The public one answers
+only GET and HEAD (the Shiny app gets an exception, because its fallback
+transport uses POST), refuses scanner paths and returns 403 for the admin.
+The private one serves the same site with the admin allowed.</li>
+  <li>Tailscale puts the private listener on my tailnet with its own TLS
+certificate. My laptop and phone are the only clients.</li>
+  <li>Django serves the pages and the web apps gallery. The page content isn’t
+edited here: Jekyll renders it, and Django imports the rendered pages every
+time it starts. Postgres holds only admin users and the web app entries,
+which keeps the database small and the backups simple.</li>
+  <li>Every port the stack publishes binds to the host’s loopback interface, so
+nothing listens on the LAN, either.</li>
+</ul>
+
+<h2 id="method">Method</h2>
+
+<p>If I rebuilt it, I’d go in this order.</p>
+
+<ol>
+  <li>Get it working locally: one Compose file for the whole stack, health
+checks on the database and the app, and <code class="language-plaintext highlighter-rouge">depends_on</code> conditions so the app
+waits for a healthy database.</li>
+  <li>Bind every published port to localhost, so nothing listens on the LAN.</li>
+  <li>Add the private path before the public one. Install Tailscale on the server and serve
+both listeners on the tailnet only. At this point the site is reachable from
+my devices and nowhere else, which is a safe place to test.</li>
+  <li>Split the reverse proxy into two listeners. Public: read-only methods, probe paths
+refused, admin blocked. Private: admin allowed.</li>
+  <li>Open the public path through a tunnel. Point the tunnel at the public
+listener only, then add the edge rules. Check from outside that the admin,
+dotfiles, POSTs and non-web ports all fail at the edge.</li>
+  <li>Give each container CPU and memory limits so a burst of
+public traffic can’t starve everything else on the NAS.</li>
+  <li>Set up nightly database dumps on the NAS, copied to
+another machine on every deploy. Then restore one, because an untested
+backup is a guess.</li>
+  <li>Add a watchdog for containers that should be
+running and aren’t, and a dead-man’s switch for everything the watchdog
+can’t see.</li>
+  <li>Script the deploy. One command verifies the build, publishes the static
+edition and deploys the NAS, and it checks SSH access before changing
+anything, so it can’t update one site and leave the other behind.</li>
+</ol>
+
+<h2 id="implementation">Implementation</h2>
+
+<p>The excerpts below come from the real configuration, shortened. Host ports,
+host names and secrets are left out.</p>
+
+<p>The Compose file makes the app wait for a healthy database, and gives the
+tunnel connector a network that only Caddy shares:</p>
+
+<div class="language-yaml highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="na">services</span><span class="pi">:</span>
+  <span class="na">db</span><span class="pi">:</span>
+    <span class="na">image</span><span class="pi">:</span> <span class="s">postgres:17-alpine</span>
+    <span class="na">restart</span><span class="pi">:</span> <span class="s">unless-stopped</span>
+    <span class="na">healthcheck</span><span class="pi">:</span>
+      <span class="na">test</span><span class="pi">:</span> <span class="pi">[</span><span class="s2">"</span><span class="s">CMD-SHELL"</span><span class="pi">,</span> <span class="s2">"</span><span class="s">pg_isready</span><span class="nv"> </span><span class="s">-U</span><span class="nv"> </span><span class="s">$${POSTGRES_USER}</span><span class="nv"> </span><span class="s">-d</span><span class="nv"> </span><span class="s">$${POSTGRES_DB}"</span><span class="pi">]</span>
+      <span class="na">interval</span><span class="pi">:</span> <span class="s">5s</span>
+      <span class="na">retries</span><span class="pi">:</span> <span class="m">12</span>
+
+  <span class="na">django</span><span class="pi">:</span>
+    <span class="na">restart</span><span class="pi">:</span> <span class="s">unless-stopped</span>
+    <span class="na">depends_on</span><span class="pi">:</span>
+      <span class="na">db</span><span class="pi">:</span>
+        <span class="na">condition</span><span class="pi">:</span> <span class="s">service_healthy</span>
+
+  <span class="na">caddy</span><span class="pi">:</span>
+    <span class="na">restart</span><span class="pi">:</span> <span class="s">unless-stopped</span>
+    <span class="na">networks</span><span class="pi">:</span> <span class="pi">[</span><span class="nv">default</span><span class="pi">,</span> <span class="nv">edge</span><span class="pi">]</span>
+
+  <span class="na">cloudflared</span><span class="pi">:</span>
+    <span class="na">restart</span><span class="pi">:</span> <span class="s">unless-stopped</span>
+    <span class="na">command</span><span class="pi">:</span> <span class="s">tunnel --no-autoupdate run</span>
+    <span class="na">networks</span><span class="pi">:</span> <span class="pi">[</span><span class="nv">edge</span><span class="pi">]</span>          <span class="c1"># can reach Caddy, nothing else</span>
+
+<span class="na">networks</span><span class="pi">:</span>
+  <span class="na">edge</span><span class="pi">:</span>                       <span class="c1"># only caddy and cloudflared join this one</span>
+</code></pre></div></div>
+
+<p>Inside the public listener, Caddy refuses anything that isn’t a read, anything
+that looks like a probe, and the admin. The private listener has none of these
+blocks:</p>
+
+<pre><code class="language-caddyfile">request_body {
+	max_size 10MB
+}
+@notread {
+	not method GET HEAD
+	not path /apps/*
+}
+handle @notread {
+	respond 405
+}
+@probe path_regexp probe (?i)(/\.|\.(php|aspx?|jsp|cgi|env|ini|sql|bak|old|swp|log)$|^/healthz|^/cgi-bin/)
+handle @probe {
+	respond 404
+}
+handle /admin* {
+	respond "The admin is only available on the private tailnet address." 403
+}
+</code></pre>
+
+<p>The watchdog is a Bash script run from cron every two minutes. This is its
+core, abridged: list every container, pick the ones whose restart policy says
+they should be running but aren’t, wait for a second run before acting, then
+start each project from its own Compose files without rebuilding or
+recreating anything.</p>
+
+<div class="language-bash highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="nv">FMT</span><span class="o">=</span><span class="s1">'{{.Name}}|{{.State.Status}}|{{.HostConfig.RestartPolicy.Name}}|{{index .Config.Labels "com.docker.compose.project"}}'</span>
+docker inspect <span class="nt">-f</span> <span class="s2">"</span><span class="nv">$FMT</span><span class="s2">"</span> <span class="si">$(</span>docker ps <span class="nt">-aq</span><span class="si">)</span> | <span class="nb">sed</span> <span class="s1">'s#^/##'</span> |
+<span class="k">while </span><span class="nv">IFS</span><span class="o">=</span><span class="s1">'|'</span> <span class="nb">read</span> <span class="nt">-r</span> name status policy project<span class="p">;</span> <span class="k">do
+  case</span> <span class="s2">"</span><span class="nv">$policy</span><span class="s2">"</span> <span class="k">in </span>always|unless-stopped<span class="p">)</span> <span class="p">;;</span> <span class="k">*</span><span class="p">)</span> <span class="k">continue</span> <span class="p">;;</span> <span class="k">esac</span>
+  <span class="k">case</span> <span class="s2">"</span><span class="nv">$status</span><span class="s2">"</span> <span class="k">in
+    </span>exited|created|dead<span class="p">)</span>
+      <span class="nv">strikes</span><span class="o">=</span><span class="k">$((</span> <span class="si">$(</span><span class="nb">cat</span> <span class="s2">"state/down-</span><span class="nv">$name</span><span class="s2">"</span> 2&gt;/dev/null <span class="o">||</span> <span class="nb">echo </span>0<span class="si">)</span> <span class="o">+</span> <span class="m">1</span> <span class="k">))</span>
+      <span class="nb">echo</span> <span class="s2">"</span><span class="nv">$strikes</span><span class="s2">"</span> <span class="o">&gt;</span><span class="s2">"state/down-</span><span class="nv">$name</span><span class="s2">"</span>
+      <span class="o">[</span> <span class="s2">"</span><span class="nv">$strikes</span><span class="s2">"</span> <span class="nt">-ge</span> 2 <span class="o">]</span> <span class="o">&amp;&amp;</span> <span class="nb">echo</span> <span class="s2">"</span><span class="nv">$project</span><span class="s2">"</span> <span class="p">;;</span>   <span class="c"># down two runs in a row</span>
+    <span class="k">*</span><span class="p">)</span> <span class="nb">rm</span> <span class="nt">-f</span> <span class="s2">"state/down-</span><span class="nv">$name</span><span class="s2">"</span> <span class="p">;;</span>
+  <span class="k">esac</span>
+<span class="k">done</span> | <span class="nb">sort</span> <span class="nt">-u</span>   <span class="c"># ...then, per project, in priority order:</span>
+<span class="c"># docker compose -p "$project" -f &lt;its own files&gt; up -d --no-build --no-recreate</span>
+</code></pre></div></div>
+
+<p>The full script adds a lock so runs never overlap, starts the VPN container
+before everything else, treats a <code class="language-plaintext highlighter-rouge">PAUSE</code> file as a maintenance switch (ignored
+once it is two hours old), and reports to healthchecks.io: a start signal
+before a long recovery, then success, or failure with a summary of what is
+still down. The NAS ships without <code class="language-plaintext highlighter-rouge">curl</code> or <code class="language-plaintext highlighter-rouge">wget</code>, so the ping goes out
+through the Python interpreter the operating system includes, which still
+works when Docker is down.</p>
+
+<p>One detail is specific to my NAS vendor’s OS: it rebuilds the live crontab from
+a template file at every boot, so the watchdog’s cron entry goes in that
+template. An entry added with <code class="language-plaintext highlighter-rouge">crontab -e</code> would disappear on the next reboot.</p>
+
+<figure class="wide">
+  <a href="/assets/images/home-server/software.svg"><img src="/assets/images/home-server/software.svg" width="1200" height="640" loading="lazy" alt="Software diagram. Top: the Jekyll source feeds a static build with a link check that goes to GitHub Pages, and an export build that deploy.sh copies to the NAS over SSH with rsync and docker compose up --build; on the NAS, Django imports the rendered pages on every start. Bottom: four recovery layers, Docker restart policies, then a watchdog every two minutes, then healthchecks.io pings and emails, plus nightly backups kept 14 days on the NAS and 90 days on a PC." /></a>
+  <figcaption>Figure 2. One source, two editions, and the layers that keep the
+  NAS edition running. A single publish command runs both deploy paths only
+  after the build and link check pass. The bottom row is ordered by when each
+  layer acts: the restart policy first, the watchdog when the policy doesn't,
+  and the alert when neither works.</figcaption>
+</figure>
+
+<h2 id="worked-examples">Worked examples</h2>
+
+<h3 id="example-1-what-a-scanner-sees">Example 1: what a scanner sees</h3>
+
+<p>Input: requests to the public domain that a scanner would typically send, plus
+one from a real browser. Process: each passes through the edge rules, then
+Caddy’s public listener. Output, from checks I ran from outside the network:</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Request</th>
+      <th>Result</th>
+      <th>Stopped by</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Browser <code class="language-plaintext highlighter-rouge">GET /</code></td>
+      <td>200</td>
+      <td>not stopped</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">curl</code> with its default user agent, <code class="language-plaintext highlighter-rouge">GET /</code></td>
+      <td>403</td>
+      <td>Cloudflare user-agent rule</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">GET /admin/</code> with a browser user agent</td>
+      <td>403</td>
+      <td>Cloudflare path rule</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">GET /.env</code></td>
+      <td>403</td>
+      <td>Cloudflare path rule</td>
+    </tr>
+    <tr>
+      <td><code class="language-plaintext highlighter-rouge">POST /</code></td>
+      <td>403</td>
+      <td>Cloudflare method rule</td>
+    </tr>
+    <tr>
+      <td>The admin listener’s tailnet port, requested on the public domain</td>
+      <td>403</td>
+      <td>Cloudflare port rule</td>
+    </tr>
+  </tbody>
+</table>
+
+<p>Interpretation: nothing in the scanner’s list reached the NAS. If a request did
+get past the edge, for example through a misconfigured rule, Caddy refuses the
+same things on its own: 405 for a POST, 404 for a dotfile, 403 for the admin.
+The one cost is that plain <code class="language-plaintext highlighter-rouge">curl</code> and other scripts get blocked too, so I test
+with a browser user agent.</p>
+
+<h3 id="example-2-every-container-stopped-at-once">Example 2: every container stopped at once</h3>
+
+<p>Input: a Docker daemon restart through the NAS vendor’s own service script,
+which runs <code class="language-plaintext highlighter-rouge">docker stop</code> on every container. Docker records those as manual
+stops, and <code class="language-plaintext highlighter-rouge">unless-stopped</code> then leaves them down, so this reproduces the
+worst case: everything stopped, and the restart policy won’t help.</p>
+
+<p>Process and output, from the watchdog’s log:</p>
+
+<ul>
+  <li>0 s: daemon restart begins; all containers stop.</li>
+  <li>about 1 min 45 s: first watchdog run after the daemon is back logs every
+container as down and waits.</li>
+  <li>about 3 min 45 s: second run starts the projects in priority order, the VPN
+first.</li>
+  <li>5 min 43 s: every container is running again, with no commands from me.</li>
+</ul>
+
+<p>Interpretation: recovery took under six minutes, most of it the deliberate
+wait for a second run and the database’s health check. The two-run wait is a
+choice: it keeps the watchdog from racing a deploy that is recreating
+containers.</p>
+
+<h3 id="example-3-a-full-reboot">Example 3: a full reboot</h3>
+
+<p>Input: a NAS reboot. Output: Docker started about two and a half minutes
+after boot, and its own restart policy brought the containers back between
+one and two minutes after that. The watchdog logged one “Docker not
+responding” check while the daemon was starting, below the threshold that
+sends an alert, and had nothing to start.</p>
+
+<p>Interpretation: this is the normal case and the one that failed before. Two
+days before the reboot that started this work, a reboot had recovered on its
+own too. So one clean reboot tells me the restart policy <em>can</em> work, not that
+it always will, and the watchdog stays.</p>
+
+<h2 id="validation">Validation</h2>
+
+<table>
+  <thead>
+    <tr>
+      <th>Check</th>
+      <th>Method</th>
+      <th>Result</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Admin not public</td>
+      <td><code class="language-plaintext highlighter-rouge">/admin/</code> on the public domain</td>
+      <td>403 at the edge</td>
+    </tr>
+    <tr>
+      <td>Admin reachable privately</td>
+      <td>login page over the tailnet</td>
+      <td>200</td>
+    </tr>
+    <tr>
+      <td>No home IP in DNS</td>
+      <td>public DNS records</td>
+      <td>tunnel record only</td>
+    </tr>
+    <tr>
+      <td>Single container recovery</td>
+      <td>stop one container, wait two runs</td>
+      <td>started on the second run</td>
+    </tr>
+    <tr>
+      <td>All containers stopped</td>
+      <td>Docker daemon restart</td>
+      <td>all running after 5 min 43 s</td>
+    </tr>
+    <tr>
+      <td>Reboot</td>
+      <td>full NAS reboot</td>
+      <td>all running about 4 min after boot</td>
+    </tr>
+    <tr>
+      <td>Alert path</td>
+      <td>a test container that exits as soon as it starts</td>
+      <td>watchdog gave up and sent the fail ping</td>
+    </tr>
+    <tr>
+      <td>Backups restore</td>
+      <td>restore a dump into a scratch database</td>
+      <td>row counts matched the live database</td>
+    </tr>
+    <tr>
+      <td>Content parity</td>
+      <td>Django test suite against the export</td>
+      <td>passing</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2 id="error-uncertainty-and-trade-offs">Error, uncertainty, and trade-offs</h2>
+
+<p>Recovery is bounded by the schedule: with a two-minute cron and a two-run
+wait, a stopped container stays down for two to four minutes before the
+watchdog acts, plus however long its health checks take. Running every minute
+would halve that, at the cost of more chances to race a deploy.</p>
+
+<p>I still can’t say for certain why the first reboot failed. The system log
+rotated at boot, and two settings in the vendor’s Docker package could each
+explain it. I turned off the more likely one, Docker’s <code class="language-plaintext highlighter-rouge">live-restore</code>, which
+is meant to keep containers running while the daemon restarts. The trade-off
+is that a daemon restart now stops every container, and the watchdog becomes
+the thing that brings them back.</p>
+
+<p>The design leans on Cloudflare. If its edge or my account has a problem, the
+public site is down even though the NAS is fine. The private path doesn’t
+depend on Cloudflare, so I can still reach and fix the server.</p>
+
+<p>Bot filtering blocks some legitimate automated clients along with the
+scanners, which is acceptable for a portfolio and wouldn’t be for an API.</p>
+
+<h2 id="pitfalls-and-limitations">Pitfalls and limitations</h2>
+
+<ul>
+  <li>A restart policy is not a recovery plan. Test it with the failure you’re
+worried about, not with a clean restart.</li>
+  <li>A plain <code class="language-plaintext highlighter-rouge">docker stop</code> on this server gets undone within a few minutes by the
+watchdog. Maintenance needs the <code class="language-plaintext highlighter-rouge">PAUSE</code> switch, and retiring a service means
+removing its containers.</li>
+  <li>Vendor NAS systems rewrite files under <code class="language-plaintext highlighter-rouge">/etc</code>. Anything installed there,
+like the cron entry, can disappear in a firmware update. The dead-man’s
+switch catches that case, because the pings stop.</li>
+  <li>Backups that live only on the same disks aren’t backups. Copy them off the
+box and restore one now and then.</li>
+  <li>The healthchecks.io ping URL is a credential in practice: anyone who has it
+can send pings that hide an outage. It lives only on the NAS.</li>
+  <li>One NAS is still one machine. This design recovers from software failures,
+not from a dead power supply or disk.</li>
+</ul>
+
+<h2 id="further-exploration">Further exploration</h2>
+
+<ul>
+  <li>A UPS that signals the NAS to shut down cleanly, so a power cut follows the
+same path as a planned reboot.</li>
+  <li>Encrypted off-site backups, so a fire or theft doesn’t take the database and
+its only copies.</li>
+  <li>An outside HTTP check on the public site itself, alongside the dead-man’s
+switch, to catch the case where the NAS is fine but the tunnel isn’t.</li>
+</ul>
+
+<h2 id="references">References</h2>
+
+<ul>
+  <li>Docker. “Start containers automatically.”
+<a href="https://docs.docker.com/engine/containers/start-containers-automatically/">https://docs.docker.com/engine/containers/start-containers-automatically/</a></li>
+  <li>Docker. “Live restore.”
+<a href="https://docs.docker.com/engine/daemon/live-restore/">https://docs.docker.com/engine/daemon/live-restore/</a></li>
+  <li>Docker. “docker compose up.”
+<a href="https://docs.docker.com/reference/cli/docker/compose/up/">https://docs.docker.com/reference/cli/docker/compose/up/</a></li>
+  <li>Cloudflare. “Cloudflare Tunnel.”
+<a href="https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/">https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/</a></li>
+  <li>Cloudflare. “Custom rules” (WAF).
+<a href="https://developers.cloudflare.com/waf/custom-rules/">https://developers.cloudflare.com/waf/custom-rules/</a></li>
+  <li>Cloudflare. “Rate limiting rules.”
+<a href="https://developers.cloudflare.com/waf/rate-limiting-rules/">https://developers.cloudflare.com/waf/rate-limiting-rules/</a></li>
+  <li>Tailscale. “What is Tailscale?”
+<a href="https://tailscale.com/docs/concepts/what-is-tailscale">https://tailscale.com/docs/concepts/what-is-tailscale</a></li>
+  <li>Tailscale. “Tailscale Serve.”
+<a href="https://tailscale.com/docs/features/tailscale-serve">https://tailscale.com/docs/features/tailscale-serve</a></li>
+  <li>Caddy. “Request matchers.”
+<a href="https://caddyserver.com/docs/caddyfile/matchers">https://caddyserver.com/docs/caddyfile/matchers</a></li>
+  <li>Healthchecks.io. “Documentation.”
+<a href="https://healthchecks.io/docs/">https://healthchecks.io/docs/</a></li>
+  <li>PostgreSQL Global Development Group. “pg_dump,” PostgreSQL 17 documentation.
+<a href="https://www.postgresql.org/docs/17/app-pgdump.html">https://www.postgresql.org/docs/17/app-pgdump.html</a></li>
+</ul>
+
+<h2 id="revision-notes">Revision notes</h2>
+
+<ul>
+  <li>2026-12-03: First version. Replaces a draft project write-up that centered on
+a single reboot outage; the outage is now Example 2’s motivation and one row
+in the validation table.</li>
+</ul>
+
+</article>
+
+  </main>
+  <footer class="site-footer">
+  <div class="container footer-inner">
+    <p>&copy; Finly Turnier — Built with Jekyll, hosted on GitHub Pages.</p>
+    <p class="footer-links">
+      <a href="mailto:finly.turnier@gmail.com">Email</a>
+      <a href="/resume/">Resume</a>
+      <a href="/privacy/">Privacy</a>
+    </p>
+  </div>
+</footer>
+
+</body>
+</html>

@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Self-Hosted Web Apps Server · Finly Turnier</title>
+  <meta name="description" content="Portfolio of Finly Turnier: projects, notes, lessons, and an experience timeline connecting engineering physics, mechanical and aerospace engineering, and co...">
+  <link rel="stylesheet" href="/assets/css/style.css">
+  <link rel="alternate" type="application/rss+xml" title="Finly Turnier" href="/feed.xml">
+  <!-- Begin Jekyll SEO tag v2.8.0 -->
+<title>Self-Hosted Web Apps Server | Finly Turnier</title>
+<meta name="generator" content="Jekyll v3.10.0" />
+<meta property="og:title" content="Self-Hosted Web Apps Server" />
+<meta name="author" content="Finly Turnier" />
+<meta property="og:locale" content="en_US" />
+<meta name="description" content="Overview" />
+<meta property="og:description" content="Overview" />
+<link rel="canonical" href="https://finturnier.github.io/projects/self-hosted-web-apps-server/" />
+<meta property="og:url" content="https://finturnier.github.io/projects/self-hosted-web-apps-server/" />
+<meta property="og:site_name" content="Finly Turnier" />
+<meta property="og:type" content="website" />
+<meta name="twitter:card" content="summary" />
+<meta property="twitter:title" content="Self-Hosted Web Apps Server" />
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebPage","author":{"@type":"Person","name":"Finly Turnier"},"description":"Overview","headline":"Self-Hosted Web Apps Server","url":"https://finturnier.github.io/projects/self-hosted-web-apps-server/"}</script>
+<!-- End Jekyll SEO tag -->
+
+  
+  
+  <script data-goatcounter="https://kemet101.goatcounter.com/count"
+          async src="https://gc.zgo.at/count.js"></script>
+  
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+  <div class="container header-inner">
+    <a class="brand" href="/">
+      <span class="brand-mark" aria-hidden="true">FT</span>
+      <span class="brand-name">Finly Turnier</span>
+    </a>
+    <nav class="site-nav" aria-label="Primary">
+      <a href="/projects/">Projects</a>
+      <a href="/timeline/">Experience</a>
+      <a href="/notes/">Notes</a>
+      <a href="/lessons/">Lessons</a>
+      <a href="/about/">About</a>
+      
+      <a href="https://finturnier.com">Full website</a>
+      
+    </nav>
+  </div>
+</header>
+
+  <main id="main" class="container">
+    <article class="page project">
+  <header class="page-header">
+    <p class="eyebrow">Project · Personal infrastructure</p>
+    <h1>Self-Hosted Web Apps Server</h1>
+    <p class="lede">The home NAS behind the web apps edition of this site. It serves the public site through an outbound tunnel with no open ports, keeps the admin on a private VPN, and recovers from reboots without me.</p>
+    
+    <ul class="tag-list" aria-label="Technology stack">
+      <li class="tag">Docker Compose</li><li class="tag">Caddy</li><li class="tag">Cloudflare Tunnel</li><li class="tag">Tailscale</li><li class="tag">Django</li><li class="tag">Postgres</li><li class="tag">Bash</li>
+    </ul>
+    
+    
+    <p class="project-links">
+      
+        <a class="btn" href="/lessons/hosting-a-robust-home-server/">Lesson: hosting a robust home server</a>
+      
+    </p>
+    
+  </header>
+  <h2 id="overview">Overview</h2>
+
+<p>The full edition of this portfolio, including the Shiny app and the web apps
+gallery, runs on a NAS at home. I wanted it public without exposing my home
+network, manageable from anywhere without a public admin page, and able to
+recover from a reboot while I’m away.</p>
+
+<p>The <a href="/lessons/hosting-a-robust-home-server/">lesson on hosting a robust home server</a>
+covers the design in detail, with diagrams of the network and the software,
+the configuration, and the tests behind each part.</p>
+
+<h2 id="role">Role</h2>
+
+<p>Solo: architecture, configuration, deployment scripts, security rules,
+backups, monitoring, and testing on the live server.</p>
+
+<h2 id="highlights">Highlights</h2>
+
+<ul>
+  <li>No inbound ports. Visitors reach the site through a Cloudflare Tunnel that
+the NAS opens outward, behind edge rules that block admin paths, non-read
+methods, non-web ports and scanner traffic before anything reaches the house.</li>
+  <li>The admin has no public route. Caddy runs a public listener that refuses
+it and a private one that allows it, and the private one is reachable only
+over Tailscale from my own devices.</li>
+  <li>One Markdown source builds both editions. A single publish command checks
+the build and links, pushes the static site to GitHub Pages and deploys the
+NAS over SSH.</li>
+  <li>Recovery has more than one layer. Docker restart policies come first, then a
+watchdog that starts any container still down, then a healthchecks.io
+dead-man’s switch that emails me if the NAS goes quiet. A forced Docker
+restart that stopped every container recovered in under six minutes with no
+commands from me.</li>
+  <li>Nightly database dumps are kept on the NAS and copied to my PC, and I’ve
+restored one into a scratch database to check it.</li>
+</ul>
+
+</article>
+
+  </main>
+  <footer class="site-footer">
+  <div class="container footer-inner">
+    <p>&copy; Finly Turnier — Built with Jekyll, hosted on GitHub Pages.</p>
+    <p class="footer-links">
+      <a href="mailto:finly.turnier@gmail.com">Email</a>
+      <a href="/resume/">Resume</a>
+      <a href="/privacy/">Privacy</a>
+    </p>
+  </div>
+</footer>
+
+</body>
+</html>
