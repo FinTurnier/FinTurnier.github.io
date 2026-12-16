@@ -183,3 +183,11 @@ blockquote { border-left: 3px solid var(--accent); margin: 1.5rem 0; padding: 0.
   .page { padding: 2rem 0 3rem; }
   .page-header h1 { font-size: 1.9rem; }
 }
+
+/* --- Email updates prompt (_includes/subscribe.html) ------------------------ */
+.subscribe-cta {
+  margin-top: 3rem; padding: 1rem 1.25rem;
+  border: 1px solid var(--bg-border); border-left: 3px solid var(--accent);
+  border-radius: var(--radius); background: var(--bg-raised);
+}
+.subscribe-cta p { margin: 0; color: var(--text-muted); }
